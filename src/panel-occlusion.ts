@@ -7,7 +7,7 @@ type Vertex=Point&{y:number};
 export type ShadowCaster={id:string;name:string;vertices:Vertex[]};
 type Plane={sx:number;sz:number;h:number};
 type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
-type Projection=Bounds&{id:string;name:string;points:Point[]};
+type Projection=Bounds&{id:string;name:string;polygon:()=>Point[]};
 const EPS=1e-9;
 const bounds=(p:Point[]):Bounds=>({minX:Math.min(...p.map(p=>p.x)),maxX:Math.max(...p.map(p=>p.x)),minZ:Math.min(...p.map(p=>p.z)),maxZ:Math.max(...p.map(p=>p.z))});
 const cross=(a:Point,b:Point,p:Point)=>(b.x-a.x)*(p.z-a.z)-(b.z-a.z)*(p.x-a.x);
@@ -21,11 +21,9 @@ function clipConvex(subject:Point[],clip:Point[]){
  }
  return points.length>=3&&polygonArea(points)>1e-8?convexHull(points):[];
 }
-// Clip the opaque prism to the sunward side of the actual panel plane, then
-// parallel-project it along the sun ray. No roof-plane shadow mask is involved.
-function projectCaster(vertices:Vertex[],plane:Plane,sun:SunRay):Point[]{
- const d=sun.y-plane.sx*sun.x-plane.sz*sun.z;
- if(d<=EPS)return []; // No direct sun reaches the front of this panel plane.
+// Clip the prism once per receiving plane. Store the vertical distance to
+// that plane in y so every ray can reuse these vertices.
+function clipCaster(vertices:Vertex[],plane:Plane){
  const distances=vertices.map(p=>p.y-plane.sx*p.x-plane.sz*p.z-plane.h);
  if(!distances.some(distance=>distance>EPS))return [];
  const clipped=vertices.filter((_,i)=>distances[i]>=0);
@@ -39,7 +37,7 @@ function projectCaster(vertices:Vertex[],plane:Plane,sun:SunRay):Point[]{
   const j=(i+1)%n;
   clipEdge(i,j);clipEdge(i+n,j+n);clipEdge(i,i+n);
  }
- return convexHull(clipped.map(p=>{const t=Math.max(0,(p.y-plane.sx*p.x-plane.sz*p.z-plane.h)/d);return {x:p.x-t*sun.x,z:p.z-t*sun.z};}));
+ return clipped.map(p=>({x:p.x,z:p.z,y:Math.max(0,p.y-plane.sx*p.x-plane.sz*p.z-plane.h)}));
 }
 
 function frontFacingEnvelope(rays:readonly SunRay[],plane:Plane){
@@ -72,10 +70,33 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
   const key=[plane.sx,plane.sz,plane.h].map(v=>v.toFixed(9)).join('/'),existing=cache.get(key);if(existing)return existing;
   const result:Projection[]=[];
   const groups=envelopes?envelopes.map(group=>frontFacingEnvelope(group,plane)):sunlight.map(sun=>[sun]);
-  for(const caster of casters)for(const group of groups){
-   const projected=group.flatMap(sun=>projectCaster(caster.vertices,plane,sun));
-   const points=group.length>1?convexHull(projected):projected;
-   if(points.length>=3&&polygonArea(points)>1e-8)result.push({id:caster.id,name:caster.name,points,...bounds(points)});
+  const directions=groups.flatMap(group=>{
+   const shifts=group.flatMap(sun=>{
+    const d=sun.y-plane.sx*sun.x-plane.sz*sun.z;
+    return d>EPS?[{x:sun.x/d,z:sun.z/d}]:[];
+   });
+   return shifts.length?[{shifts,extent:bounds(shifts)}]:[];
+  });
+  for(const caster of casters){
+   const vertices=clipCaster(caster.vertices,plane);
+   if(!vertices.length)continue;
+   for(const {shifts,extent} of directions){
+    // Each axis is linear in the ray shift, so its extrema bound the entire group.
+    let minX=Infinity,maxX=-Infinity,minZ=Infinity,maxZ=-Infinity;
+    for(const p of vertices){
+     minX=Math.min(minX,p.x-p.y*extent.maxX);maxX=Math.max(maxX,p.x-p.y*extent.minX);
+     minZ=Math.min(minZ,p.z-p.y*extent.maxZ);maxZ=Math.max(maxZ,p.z-p.y*extent.minZ);
+    }
+    let hull:Point[]|undefined;
+    result.push({id:caster.id,name:caster.name,minX,maxX,minZ,maxZ,polygon:()=>{
+     // The hull of all projected vertices equals the hull of the individual ray hulls.
+     if(!hull){
+      const points=convexHull(shifts.flatMap(s=>vertices.map(p=>({x:p.x-p.y*s.x,z:p.z-p.y*s.z}))));
+      hull=points.length>=3&&polygonArea(points)>1e-8?points:[];
+     }
+     return hull;
+    }});
+   }
   }
   if(cache.size>=64)cache.delete(cache.keys().next().value!);cache.set(key,result);return result;
  }
@@ -93,7 +114,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
    const plane={sx,sz,h:center.y-sx*center.x-sz*center.z},module=convexHull(corners3.map(v=>({x:center.x+v.x,z:center.z+v.z}))),box=bounds(module);
    for(const projection of projections(plane)){
     if(!overlap(box,projection))continue;
-    const clipped=clipConvex(projection.points,module);if(!clipped.length)continue;
+    const clipped=clipConvex(projection.polygon(),module);if(!clipped.length)continue;
     if(!collect)return true;
     const key=separate?`${projection.id}/${i}/${fragment++}`:`${projection.id}/${i}`;
     if(!regions.has(key))regions.set(key,{name:projection.name,points:clipped});
@@ -106,7 +127,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
   const clip=convexHull(boundary),box=bounds(clip);
   return projections(plane).flatMap(projection=>{
    if(!overlap(box,projection))return [];
-   const points=clipConvex(projection.points,clip);
+   const points=clipConvex(projection.polygon(),clip);
    return points.length?[{id:projection.id,name:projection.name,points}]:[];
   });
  }
