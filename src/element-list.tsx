@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import type {Obstacle,ArrayGrid} from './domain';
+import {annexParapetHeight,type AnnexTop,type Obstacle,type ArrayGrid} from './domain';
 import {Icon} from './workbench-ui';
 import {NumberProperty} from './number-property';
 import {ElementPropertyCard} from './element-property-card';
@@ -8,7 +8,8 @@ import {tx} from './i18n';
 
 export type ElementEditRequest={objectId:string;serial:number;mode?:'properties'|'array'};
 export type ElementCreation={draft:Obstacle;onChange:(draft:Obstacle)=>void;editing?:boolean};
-export type ElementArraySpec={grid?:ArrayGrid;count:number;axis:'width'|'depth';gap:number;groupId?:string;properties?:{name?:string;height?:number;topLayout?:{enabled:boolean;tilt:number;edge:number}}};
+export type ElementPatch={name?:string;height?:number;width?:number;depth?:number;topLayout?:AnnexTop};
+export type ElementArraySpec={grid?:ArrayGrid;count:number;axis:'width'|'depth';gap:number;groupId?:string;properties?:Pick<ElementPatch,'name'|'height'|'topLayout'>};
 export type ElementArrayPreview={roofId:string;targetId:string;spec:ElementArraySpec};
 
 type ListEntry=
@@ -28,6 +29,7 @@ type DraftValues={
  topEnabled:boolean;
  topTilt:number;
  topEdge:number;
+ parapetHeight:number;
  applyWholeGroup:boolean;
 };
 
@@ -40,6 +42,7 @@ function makeDraft(targets:Obstacle[]):DraftValues{
   topEnabled:first.topLayout?.enabled??false,
   topTilt:first.topLayout?.tilt??10,
   topEdge:first.topLayout?.edge??.5,
+  parapetHeight:annexParapetHeight(first.topLayout),
   applyWholeGroup:false,
  };
 }
@@ -84,8 +87,11 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
   if(single&&!draft.applyWholeGroup&&name&&name!==single.name)result.name=name;
   if(hasHeight&&(draft.heightEdited||draft.applyWholeGroup))result.height=draft.height;
   if(single?.topLayout){
-   const next={enabled:draft.topEnabled,tilt:draft.topTilt,edge:draft.topEdge};
-   if(next.enabled!==single.topLayout.enabled||next.tilt!==single.topLayout.tilt||next.edge!==single.topLayout.edge)result.topLayout=next;
+   const {topEnabled,topTilt,topEdge,parapetHeight}=draft;
+   const previous=single.topLayout;
+   if(topEnabled!==previous.enabled||topTilt!==previous.tilt||topEdge!==previous.edge||parapetHeight!==annexParapetHeight(previous)){
+    result.topLayout={enabled:topEnabled,tilt:topTilt,edge:topEdge,parapetHeight};
+   }
   }
   return result;
  },[draft,single,hasHeight]);
@@ -107,6 +113,7 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
    </div>
   ):null}
   {elevated.length>0&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={0.2} max={30} step={0.1} value={draft.height} onChange={height=>setDraft({...draft,height,heightEdited:true})}/>}
+  {single?.topLayout&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} icon="wall" unit="m" min={0} max={5} step={.05} value={draft.parapetHeight} onChange={parapetHeight=>setDraft({...draft,parapetHeight})}/>}
   {single?.topLayout&&<div className="element-top-fields">
    <label className="building-top-toggle">
     <span>{tx('顶部布置组件')}</span>
@@ -150,6 +157,7 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
 type Props={
  editRequest?:ElementEditRequest;onEditRequestHandled?:()=>void;
  creation?:ElementCreation;
+ canopy?:boolean;
  roofId:string;
  items:Obstacle[];
  selection:string[];
@@ -157,14 +165,14 @@ type Props={
  onSelectionChange:(ids:string[])=>void;
  onAdd:(kind:'building'|'obstacle'|'keepout')=>void;
  onDelete:(ids:string[])=>void;
- onApplyEdit:(ids:string[],patch:{name?:string;height?:number;width?:number;depth?:number;topLayout?:{enabled:boolean;tilt:number;edge:number}})=>void;
+ onApplyEdit:(ids:string[],patch:ElementPatch)=>void;
  onApplyArray:(targetId:string,spec:ElementArraySpec)=>boolean;
  onPreviewArray:(preview:ElementArrayPreview|null)=>void;
  onUngroup:(groupId:string)=>void;
 };
 
 /** Compact selectable list; each row explicitly expands one property card with optional array settings. */
-export function ElementList({editRequest,onEditRequestHandled,creation,roofId,items,selection,disabled,onSelectionChange,onAdd,onDelete,onApplyEdit,onApplyArray,onPreviewArray,onUngroup}:Props){
+export function ElementList({editRequest,onEditRequestHandled,creation,canopy=false,roofId,items,selection,disabled,onSelectionChange,onAdd,onDelete,onApplyEdit,onApplyArray,onPreviewArray,onUngroup}:Props){
  const [expanded,setExpanded]=useState<Record<string,boolean>>({});
  const [editorOpen,setEditorOpen]=useState(false);
  const [editorAnchor,setEditorAnchor]=useState<HTMLElement|null>(null);
@@ -272,11 +280,12 @@ export function ElementList({editRequest,onEditRequestHandled,creation,roofId,it
   return {grid:meta?.grid??{basis:meta?'element' as const:'roof' as const,columns:meta?.axis==='depth'?1:meta?.count??1,rows:meta?.axis==='depth'?meta.count:1,rowGap:meta?.gap??1},count:meta?.count??1,axis:meta?.axis??'width',gap:meta?.gap??1};
  },[activeGroup]);
 
+ const title=canopy?tx('区域要素'):tx('屋面要素');
  return <section ref={listHost} className="element-section element-browser">
   <div className="element-heading" data-drawing-anchor="elements">
-   <h2>{tx('屋面要素')}{items.length>0&&<span> · {items.length}</span>}</h2>
-   <div className="quick-add" aria-label={tx('屋面要素')}>
-    {addKinds.map(k=>{
+   <h2>{title}{items.length>0&&<span> · {items.length}</span>}</h2>
+   <div className="quick-add" aria-label={title}>
+    {addKinds.filter(kind=>!canopy||kind!=='building').map(k=>{
      const [icon,label]=addMeta[k];
      return <button key={k} type="button" className="create-tool" title={label} aria-label={label} disabled={disabled||items.length>=100} onClick={()=>onAdd(k)}>
       <Icon name={icon}/>
@@ -290,7 +299,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,roofId,it
    <div className="property-row property-row-text"><Icon name="edit"/><span className="property-spacer">{tx('名称')}</span><input data-1p-ignore="true" aria-label={tx('要素名称')} value={creation.draft.name} onChange={event=>creation.onChange({...creation.draft,name:event.target.value})}/></div>
    {creation.draft.kind!=='keepout'&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={.2} max={30} step={.1} value={creation.draft.height} onChange={height=>creation.onChange({...creation.draft,height})}/>}
   </section>:<>
-  <div className="element-list" role="listbox" aria-label={tx('屋面要素')} aria-multiselectable="true">
+  <div className="element-list" role="listbox" aria-label={title} aria-multiselectable="true">
    {entries.map(entry=>{
     if(entry.kind==='item'){
      const o=entry.item,k=elementKind(o),idx=flatIds.indexOf(o.id),isSel=selection.includes(o.id);

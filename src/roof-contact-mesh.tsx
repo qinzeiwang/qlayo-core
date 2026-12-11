@@ -5,10 +5,10 @@ import {roofKeepout,roofObstacle,type ContactSolid,type RoofContact} from './roo
 import {corners} from './domain';
 import {planElementColours} from './canvas-style';
 
-export function RoofContactMesh({contact,object,selected}:{contact:RoofContact;object:ContactSolid;selected:boolean}){
+export function RoofContactMesh({contact,object,selected}:{contact?:RoofContact;object:ContactSolid;selected:boolean}){
  const keepout=object.kind==='keepout';
  const [faces,edges]=useMemo(()=>{
-  const data=keepout?roofKeepout(contact,corners(object)):roofObstacle(contact,object);
+  const data=keepout&&contact?roofKeepout(contact,corners(object)):roofObstacle(contact,object);
   const faces=new BufferGeometry().setAttribute('position',new Float32BufferAttribute(data.faces,3));
   if(!keepout)faces.computeVertexNormals();
   return [faces,new BufferGeometry().setAttribute('position',new Float32BufferAttribute(data.edges,3))];

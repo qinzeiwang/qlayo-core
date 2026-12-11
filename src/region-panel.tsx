@@ -4,7 +4,7 @@ import {equalGableSpans} from './pitched-roof';
 import {turnPitch,flipCarportSlope,longRidgeAxis} from './roof-direction';
 import {Icon} from './workbench-ui';
 import {NumberProperty} from './number-property';
-import {ElementList,type ElementArraySpec,type ElementArrayPreview,type ElementCreation,type ElementEditRequest} from './element-list';
+import {ElementList,type ElementArraySpec,type ElementArrayPreview,type ElementPatch,type ElementCreation,type ElementEditRequest} from './element-list';
 import {tx} from './i18n';
 
 type Props={
@@ -22,32 +22,36 @@ type Props={
  onObjectSelectionChange:(ids:string[])=>void;
  onAdd:(kind:'building'|'obstacle'|'keepout')=>void;
  onDeleteObjects:(ids:string[])=>void;
- onApplyObjectEdit:(ids:string[],patch:{name?:string;height?:number;width?:number;depth?:number;topLayout?:{enabled:boolean;tilt:number;edge:number}})=>void;
+ onApplyObjectEdit:(ids:string[],patch:ElementPatch)=>void;
  onApplyObjectArray:(targetId:string,spec:ElementArraySpec)=>boolean;
  onPreviewObjectArray:(preview:ElementArrayPreview|null)=>void;
  onUngroupArray:(groupId:string)=>void;
 };
 
-/** Drawing properties use three peer rows, with the same label/input grid. */
+/** Only outline-related fields belong in the inline drawing inspector. */
 function DrawingRegionProperties({creatingRegion,region:r,onChange}:{creatingRegion:boolean;region:RoofDesign;onChange:(patch:Partial<RoofDesign>)=>void}){
  const height=r.carport?.clearance??r.pitch?.eave??r.flatHeight??3.5;
  const shadingBuilding=!!r.shadingOnly&&!r.pitch&&!r.carport;
- return <section className="region-panel drawing-properties" aria-label={tx('屋面参数')}>
-  <div className="element-heading" data-drawing-anchor="roof"><h2>{r.carport?tx('车棚参数'):shadingBuilding?tx('障碍建筑参数'):tx('屋面参数')}</h2></div>
+ const title=r.carport?.canopy?tx('光伏棚轮廓'):r.carport?tx('车棚参数'):shadingBuilding?tx('障碍建筑参数'):tx('屋面参数');
+ return <section className="region-panel drawing-properties" aria-label={title}>
+  <div className="element-heading" data-drawing-anchor="roof"><h2>{title}</h2></div>
   {creatingRegion&&<div className="property-row property-row-text"><Icon name="edit"/><span className="property-spacer">{tx('名称')}</span><input data-1p-ignore="true" aria-label={tx('区域名称')} value={r.name} onChange={event=>onChange({name:event.target.value})}/></div>}
+  {creatingRegion&&!r.carport&&!r.shadingOnly&&<div id="roof-dimension-fields"/>}
+  {!r.carport?.canopy&&<>
   <NumberProperty textLabel={tx('高度')} label={r.carport?tx('最低净高 m'):r.pitch?tx('低檐高 m'):shadingBuilding?tx('建筑高度 m'):tx('屋面高度 m')} icon="height" unit="m" min={r.carport?2:1} max={r.carport?10:100} step={0.1} value={height} onChange={value=>onChange(r.carport?{carport:{...r.carport,clearance:value}}:r.pitch?{pitch:{...r.pitch,eave:value}}:{flatHeight:value})}/>
   {r.pitch?.kind==='gable'&&!r.pitch.spans&&<NumberProperty textLabel={tx('坡度')} label={tx('坡度 %')} icon="slope" unit="%" min={0} max={100} step={0.5} value={r.pitch.percent} onChange={percent=>onChange({pitch:{...r.pitch!,percent}})}/>}
   {r.carport?<NumberProperty textLabel={tx('倾角')} label={tx('倾角 °')} icon="slope" unit="°" min={0} max={16.6} step={.5} value={Number((Math.atan(r.carport.percent/100)*180/Math.PI).toFixed(2))} onChange={value=>onChange({carport:{...r.carport!,percent:Math.tan(value*Math.PI/180)*100}})}/>
    :!shadingBuilding&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} hint={r.pitch?.kind==='gable'?tx('相对屋脊的高度，0 表示无女儿墙'):tx('0 表示无女儿墙')} icon="wall" unit="m" min={0} max={5} step={.05} value={r.wallHeight} onChange={wallHeight=>onChange({wallHeight})}/>}
+  </>}
  </section>;
 }
 
 /** Step ① 建模 Inspector: keeps the working roof fixed at the top, followed by its elements list and sub-editor. */
 export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,creatingRegion=false,geometryOnly=false,region:r,objectSelection,disabled,onChange,onCutSpans,highlightedSpan,onHighlightSpan,onObjectSelectionChange,onAdd,onDeleteObjects,onApplyObjectEdit,onApplyObjectArray,onPreviewObjectArray,onUngroupArray}:Props){
- const carport=!!r.carport,pitch=r.pitch,shading=!!r.shadingOnly;
+ const carport=!!r.carport,canopy=!!r.carport?.canopy,pitch=r.pitch,shading=!!r.shadingOnly;
  if(geometryOnly)return <DrawingRegionProperties creatingRegion={creatingRegion} region={r} onChange={onChange}/>;
  return <section className="region-panel">
-  <section className="model-geometry fixed-properties" aria-label={tx('屋面参数')}>
+  {!canopy&&<section className="model-geometry fixed-properties" aria-label={tx('屋面参数')}>
    <div className="element-heading" data-drawing-anchor="roof"><h2>{carport?tx('车棚参数'):shading&&!pitch?tx('障碍建筑参数'):tx('屋面参数')}</h2>{shading&&<span className="shading-badge">{tx('仅遮挡')}</span>}</div>
    <div className="property-grid">
     {r.pitch?(
@@ -132,7 +136,7 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
     </div>
    )}
 
-   {r.carport&&!r.carport.double&&(
+   {r.carport&&!r.carport.canopy&&!r.carport.double&&(
     <div className="carport-extra-controls">
      <div className="seg-track" role="group" aria-label={tx('立柱样式')}>
       {([undefined,'curved'] as const).map(frame=>(
@@ -156,9 +160,9 @@ export function RegionPanel({editRequest,onEditRequestHandled,creatingObject,cre
      </div>
     </div>
    )}
-  </section>
+  </section>}
 
-  {!carport&&!shading&&<ElementList editRequest={editRequest} onEditRequestHandled={onEditRequestHandled} creation={creatingObject}
+  {(!carport||canopy)&&!shading&&<ElementList canopy={canopy} editRequest={editRequest} onEditRequestHandled={onEditRequestHandled} creation={creatingObject}
    roofId={r.id}
    items={r.obstacles}
    selection={objectSelection}

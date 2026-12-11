@@ -6,7 +6,8 @@ import {gableSlopeTriangles} from './gable-geometry';
 import {maxRoofHeight,roofHeight,roofGradient} from './pitched-roof';
 import {createPanelOcclusion,type ShadowCaster} from './panel-occlusion';
 import {geographicYaw,toLocal,toWorld,worldObstacle,type RoofDesign} from './roof-project';
-import {parapets} from './shadow-zones';
+import {annexParapets,parapets} from './shadow-zones';
+import {footprintParts} from './footprint-parts';
 import type {ShadowRays} from './solar';
 import {layoutShadowRays} from './shadow-check';
 
@@ -33,10 +34,14 @@ export function adjacentObstacleCasters(source:RoofDesign,receiver:RoofDesign,mi
  return source.obstacles.flatMap(obstacle=>{
   if(obstacle.kind==='keepout'||obstacle.height<=0)return [];
   const world=worldObstacle(obstacle,source);
-  const bottom=world.baseHeight??ground,top=bottom+world.height;
-  if(top<=minimumY||Math.hypot(world.x-receiver.x,world.z-receiver.z)>radius+Math.hypot(world.width,world.depth)/2+(top-minimumY)*reach)return [];
-  const ring=corners(world).map(p=>toLocal(p,receiver));
-  return [{id:world.id,name:world.name,vertices:[...ring.map(p=>({...p,y:bottom-datum})),...ring.map(p=>({...p,y:top-datum}))]}];
+  return [world,...annexParapets(world)].flatMap(solid=>{
+   const bottom=solid.baseHeight??ground,top=bottom+solid.height;
+   if(top<=minimumY||Math.hypot(solid.x-receiver.x,solid.z-receiver.z)>radius+Math.hypot(solid.width,solid.depth)/2+(top-minimumY)*reach)return [];
+   return footprintParts(solid).map(part=>{
+    const ring=part.map(p=>toLocal(p,receiver));
+    return {id:solid.id,name:solid.name,vertices:[...ring.map(p=>({...p,y:bottom-datum})),...ring.map(p=>({...p,y:top-datum}))]};
+   });
+  });
  });
 }
 
@@ -49,7 +54,7 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
  const maximumReach=Math.max(...daylight.map(ray=>Math.hypot(ray.x,ray.z)/ray.y));
  const datum=roofShadowDatum(receiver);
  const minimumY=receiver.carport?ground:receiver.pitch?receiver.pitch.eave-3.5:datum;
- const canopy=receiver.carport?carportSpan(receiver.carport,receiver.moduleSpec).totalWidth:0;
+ const canopy=receiver.carport&&!receiver.carport.canopy?carportSpan(receiver.carport,receiver.moduleSpec).totalWidth:0;
  const radius=Math.hypot(Math.max(receiver.roof.width,canopy),Math.max(receiver.roof.depth,canopy))/2;
  return roofs.flatMap(source=>{
   if(source.id===receiver.id||source.carport)return [];
@@ -91,7 +96,7 @@ export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPa
  if(r.carport){
   // Use the canopy's complete candidate footprint, including panels excluded by
   // the check, so the user can see why an empty part of the canopy was omitted.
-  const {arrays}=carportLayout(r.roof,[],{...r.layoutOptions,carport:r.carport,module:r.moduleSpec});
+  const arrays=r.carport.canopy?r.arrays:carportLayout(r.roof,[],{...r.layoutOptions,carport:r.carport,module:r.moduleSpec}).arrays;
   return arrays.flatMap(array=>{
    const {sx,sz,height}=array.surface!;
    const angle=(180-array.azimuth)*Math.PI/180;

@@ -8,10 +8,12 @@ import {NumberProperty} from './number-property';
 import type {ProjectLayoutDefaults} from './project-layout-defaults';
 import {MAX_FLAT_TABLE_ROWS} from './project-limits';
 import {useDialog} from './use-dialog';
-import {Icon} from './workbench-ui';
+import {Icon,ModeSwitch} from './workbench-ui';
 import {tx} from './i18n';
 import {validShadowCheckRule,type ShadowCheckRule} from './shadow-check-rule';
 import {validTimeZone} from './project-time';
+import {desktopProjectFiles,type ProjectFileLocation} from './workspace-file';
+import type {PlanFill} from './render-options';
 import './system-settings.css';
 import './workbench-preferences.css';
 
@@ -21,8 +23,10 @@ type Props={
  onModuleChange:(items:ModuleCatalogItem[])=>string|null;
  defaults:ProjectLayoutDefaults;onDefaults:(next:ProjectLayoutDefaults)=>void;
  edge:number;ridge:number;onEdge:(n:number)=>void;onRidge:(n:number)=>void;
- name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;
+ name:string;address:string;file:ProjectFileLocation;onName:(v:string)=>void;onAddress:(v:string)=>void;
  sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;
+ planFill:PlanFill;onPlanFill:(value:PlanFill)=>void;
+ roofDimensions:boolean;onRoofDimensions:(enabled:boolean)=>void;
  base?:BaseImage;busy:boolean;onScale:()=>void;onClose:()=>void;
 };
 function Coordinates({sunSettings:value,onSunSettings:onChange}:Pick<Props,'sunSettings'|'onSunSettings'>){
@@ -34,6 +38,27 @@ function Coordinates({sunSettings:value,onSunSettings:onChange}:Pick<Props,'sunS
  return <><label>{tx('经度 °')}<input data-1p-ignore type="number" min="-180" max="180" step="any" value={lon} onChange={e=>setLon(e.target.value)} onBlur={commit}/></label>
  <label>{tx('纬度 °')}<input data-1p-ignore type="number" min="-90" max="90" step="any" value={lat} onChange={e=>setLat(e.target.value)} onBlur={commit}/></label>
  {!valid&&(lon||lat)&&<small role="status">{tx('请完整填写经纬度；经度须在 ±180°、纬度须在 ±90° 以内。')}</small>}</>;
+}
+function ProjectFileRows({file}:{file:ProjectFileLocation}){
+ const desktop=desktopProjectFiles();
+ const [copyStatus,setCopyStatus]=useState<'copied'|'failed'>();
+ const path=file.path;
+ const slash=path?Math.max(path.lastIndexOf('/'),path.lastIndexOf('\\')):-1;
+ const folder=slash<0?undefined:path?.slice(0,slash===0||slash===2&&path[1]===':'?slash+1:slash);
+ const copyPath=async()=>{
+  if(!path||!desktop?.copyProjectPath)return;
+  try{await desktop.copyProjectPath(path);setCopyStatus('copied');}
+  catch{setCopyStatus('failed');}
+ };
+ return <dl className="preferences-project-file">
+  <dt>{tx('文件名')}</dt><dd><span className={file.name?'file-value':'file-value is-placeholder'} title={file.name}>{file.name??tx('尚未保存为文件')}</span></dd>
+  <dt>{tx('所在文件夹')}</dt><dd>
+   <span className={folder?'file-value':'file-value is-placeholder'} title={folder}>{folder??(file.name?desktop?tx('路径未记录'):tx('网页端无法读取路径'):'—')}</span>
+   {path&&desktop?.copyProjectPath&&<button type="button" className="project-copy-path" aria-label={tx('复制完整路径')}
+    title={copyStatus==='copied'?tx('已复制路径'):tx('复制完整路径')} onClick={()=>void copyPath()}><Icon name={copyStatus==='copied'?'check':'copy'}/></button>}
+  </dd>
+  {copyStatus==='failed'&&<dd className="project-copy-status" role="status">{tx('无法复制项目路径')}</dd>}
+ </dl>;
 }
 const projectTimeZones=['Asia/Shanghai','Asia/Bangkok','UTC',...Intl.supportedValuesOf('timeZone').filter(zone=>zone!=='Asia/Shanghai'&&zone!=='Asia/Bangkok')];
 
@@ -85,11 +110,24 @@ export function GlobalSettingsDialog(p:Props){
  <nav className="preferences-tabs" role="tablist">{([['library',tx('组件库')],['params',tx('默认布置参数')],['project',tx('项目信息')],['advanced',tx('高级设置')]] as const).map(([id,label])=><button role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{label}</button>)}</nav>
  <div className="settings-body" role="tabpanel">
  {tab==='library'&&<ModuleLibraryPanel items={p.moduleItems} usedIds={p.usedModuleIds} onChange={p.onModuleChange}/>}
- {tab==='advanced'&&<ShadowCheckSettings sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>}
+ {tab==='advanced'&&<>
+  <div className="preferences-project preferences-plan-fill"><label>{tx('2D 填充')}<select aria-label={tx('2D 填充')} data-1p-ignore value={p.planFill} onChange={e=>p.onPlanFill(e.currentTarget.value==='opaque'?'opaque':'translucent')}>
+   <option value="translucent">{tx('浅色半透明')}</option><option value="opaque">{tx('不透明')}</option>
+  </select></label></div>
+  <div className="preferences-project preferences-plan-fill">
+   <div className="preferences-switch-row">
+    <span>{tx('新建屋面输入长宽')}</span>
+    <ModeSwitch label={tx('新建屋面输入长宽')} checked={p.roofDimensions} offLabel={tx('关')} onLabel={tx('开')}
+     onToggle={()=>p.onRoofDimensions(!p.roofDimensions)}/>
+   </div>
+  </div>
+  <ShadowCheckSettings sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>
+ </>}
  {tab==='params'&&<div className="preferences-defaults">{fields.map(([key,label,icon,unit,min,max,step])=><NumberProperty key={key} label={label} textLabel={label} icon={icon} unit={tx(unit)} min={min} max={max} step={step}
  value={key==='edge'?p.edge:key==='ridge'?p.ridge:p.defaults[key]} onChange={v=>{if(step===1&&!Number.isInteger(v))return;if(key==='edge')p.onEdge(v);else if(key==='ridge')p.onRidge(v);else p.onDefaults({...p.defaults,[key]:v});}}/>)}</div>}
  {tab==='project'&&<div className="preferences-project">
  <label>{tx('项目名称')}<input data-1p-ignore value={p.name} onChange={e=>p.onName(e.target.value)} onBlur={()=>p.onName(p.name.trim()||tx('未命名项目'))}/></label>
+ <ProjectFileRows key={p.file.path??p.file.name} file={p.file}/>
  <label>{tx('项目地址')}<input data-1p-ignore value={p.address} onChange={e=>p.onAddress(e.target.value)}/></label>
  <Coordinates key={[p.sunSettings.longitude,p.sunSettings.latitude,p.sunSettings.coordinateSource].join('/')} sunSettings={p.sunSettings} onSunSettings={p.onSunSettings}/>
  <div className="preferences-calibrate"><span>{tx('图纸与方向')}</span><button disabled={p.busy||!p.base||p.base.blank} onClick={p.onScale}>{tx('重新标定')}</button></div>

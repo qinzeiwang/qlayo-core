@@ -1,10 +1,11 @@
 import {NumericInput} from './numeric-input';
 import {appendDrawingObject,drawingObjectGeometry,drawingObjectView,invalidateRoofLayoutForElements} from './drawing-object';
-import {drawingRegionGeometry} from './drawing-region';
+import {drawingRegionGeometry,resizeDrawnRoof} from './drawing-region';
+import {createPortal} from 'react-dom';
 import {layoutAreaProblem} from './layout-area';
 import {newId} from './ids';
 import {polygonRect} from './polygon';
-import {validRoofSize} from './roof-limits';
+import {MAX_ROOF_SIDE,MIN_ROOF_SIDE,validRoofSize} from './roof-limits';
 import {Compass} from './north-compass';
 import {isTextEditing} from './use-project-history';
 import {reshapeRegion} from './reshape-region';
@@ -14,14 +15,15 @@ import { Icon } from './workbench-ui';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {BaseImageClip} from './base-image-clip';
 import {validBaseImageCrop,type BaseImage} from './base-image';
-import { corners, overlaps, type Point, type Rect, type Obstacle } from './domain';
+import { corners, overlaps, DEFAULT_ANNEX_PARAPET_HEIGHT, type Point, type Rect, type Obstacle } from './domain';
 import { newRoof, carportFromPrevious, roofFromPrevious, roofRect, toLocal, toWorld, worldObstacle, type RoofDesign, projectBounds } from './roof-project';
 import { rectangleFromThree, metricRect, worldToImage, containsRect, imageToWorld } from './drawing-geometry';
-import {snapDrawingEdge,snapDrawingPoint,snapPolygonPoint,type SnapGuide} from './drawing-snap';
+import {snapAlignedOutline,snapDrawingEdge,snapDrawingPoint,snapPolygonPoint,type SnapGuide} from './drawing-snap';
 import {clipLineToPolygon,gableOuterLoop,gablePlanLines} from './gable-geometry';
 import {MIN_GABLE_SPAN,splitGableSpans} from './pitched-roof';
 import { usePdfPatch } from './pdf-patch';
 import {coreEdition,tx} from './i18n';
+type DrawingRect=Rect&{firstEdgeSide?:1|-1};
 type View={x:number;y:number;width:number;height:number;viewportHeight?:number};
 function PdfDetail({base,view,pixels}:{base:BaseImage;view:View;pixels:number}){
  const patch=usePdfPatch(base,view,pixels);
@@ -34,7 +36,7 @@ export function horizonCalibrationAngle(a:Point,b:Point,currentDeg=0){
  const target=((currentDeg+delta+180)%360+360)%360-180;
  return Math.abs(target)<.05?0:Number(target.toFixed(2));
 }
-export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCreated,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation}:{toolbarAnchor?:'roof'|'elements'|'layout-limit';layoutArea?:{apply:(points:Point[])=>void;clear?:()=>void};draftObject?:Obstacle;onDraftObject?:(object:Obstacle)=>void;onObjectCreated?:(id:string)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans';initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
+export function ImageEditor({allowRoofDimensions=false,toolbarAnchor='roof',layoutArea,draftObject,onDraftObject,onObjectCommit,onRegionCreated,panMode=false,fitSignal=0,onViewChange,embedded=false,hasExistingRegions,draftRegion,onDraftRegion,building=false,imageOverlays=[],obstacleHeight=1,onObstacleHeight,onUndo,onRedo,canUndo,canRedo,base,roofs,activeId,activeObjectId,onBase,onRoofs,onActive,onClose,initialView,onViewClose,initialTool,initialForm,intent='create',viewRotation=0,onViewRotation}:{allowRoofDimensions?:boolean;toolbarAnchor?:'roof'|'elements'|'layout-limit'|'roof-canopy';layoutArea?:{apply:(points:Point[],yaw:number)=>void;clear?:()=>void;initial?:Rect;canopy?:boolean;problem?:(points:Point[],yaw:number)=>string};draftObject?:Obstacle;onDraftObject?:(object:Obstacle)=>void;onObjectCommit?:(object:Obstacle,previous?:Obstacle)=>void;onRegionCreated?:(region:RoofDesign)=>void;panMode?:boolean;fitSignal?:number;onViewChange?:(view:View)=>void;embedded?:boolean;hasExistingRegions?:boolean;draftRegion?:RoofDesign;onDraftRegion?:(region:RoofDesign)=>void;building?:boolean;imageOverlays?:import('./image-overlays').ImageOverlay[];obstacleHeight?:number;onObstacleHeight?:(height:number)=>void;onUndo:()=>void;onRedo:()=>void;canUndo:boolean;canRedo:boolean;intent?:'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans';initialForm?:RegionForm;initialTool?:'roof'|'carport'|'obstacle'|'keepout';initialView?:View;onViewClose?:(v:View)=>void;base:BaseImage;roofs:RoofDesign[];activeId:string;activeObjectId?:string|null;onBase:(b:BaseImage)=>void;onRoofs:(r:RoofDesign[])=>void;onActive:(id:string)=>void;onClose:()=>void;viewRotation?:number;onViewRotation?:(deg:number)=>void}){
  const cropping=intent==='crop';
  const horizonOnly=intent==='horizon';
  const cuttingSpans=intent==='cut-spans';
@@ -44,8 +46,10 @@ export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraft
  const viewRad=viewRotation*Math.PI/180;
  const viewRotationRef=useRef(viewRotation);viewRotationRef.current=viewRotation;
  // The embedded canvas is centred on the calibrated frame, which can differ from the source raster.
- const frame=embedded&&(intent==='reshape'||intent==='reshape-object'||cuttingSpans)?base.frame:undefined;
+ const preserveObjectView=embedded&&!!draftObject;
+ const frame=embedded&&(intent==='reshape'||intent==='reshape-object'||cuttingSpans||preserveObjectView||layoutArea)?base.frame:undefined;
  const outlineCoordinates=frame?{...base,width:frame.width+2*frame.x,height:frame.height+2*frame.y}:base;
+ const drawingCoordinates=preserveObjectView||layoutArea?outlineCoordinates:base;
  const hasContext=hasExistingRegions??!!base.frame;
  const nextName=()=>{const prefix=initialTool==='carport'?tx('车棚'):tx('屋面');let n=1;while((hasContext?roofs:[]).some(r=>r.name===`${prefix} ${n}`))n++;return `${prefix} ${n}`;};
  const [regionName,setRegionName]=useState(nextName),[lastCreatedId,setLastCreatedId]=useState<string|null>(null);
@@ -61,7 +65,7 @@ export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraft
  const [cutPositions,setCutPositions]=useState<number[]>(()=>initialCutRoof?.pitch?.spans?initialCutRoof.pitch.spans.slice(1).map(s=>s.start):[]);
  const cutDrag=useRef<{index:number}|undefined>(undefined);
  const continuous=!embedded;
- const [pendingRect,setPendingRect]=useState<Rect>();
+ const [pendingRect,setPendingRect]=useState<DrawingRect>();
  const [pendingRedo,setPendingRedo]=useState<Rect>();
  const initialObjectName=useRef(draftObject?.name);
  const drawingTools=useRef<HTMLDivElement>(null);
@@ -88,7 +92,18 @@ export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraft
  const svg=useRef<SVGSVGElement>(null),worldGroup=useRef<SVGGElement>(null),space=useRef(false),pan=useRef<{x:number;y:number;view:View}|undefined>(undefined);
  const [view,setView]=useState<View>(initialView??{x:0,y:0,width:base.width,height:base.height}),[pixels,setPixels]=useState(0);
  const unit=view.width/Math.max(1,pixels),active=draftRegion??roofs.find(r=>r.id===activeId)??roofs[0],activeObject=active.obstacles.find(o=>o.id===activeObjectId);
- const polygonAllowed=!!layoutArea||(tool==='roof'&&!draftObject&&active.pitch?.kind!=='single');
+ const polygonAllowed=!!layoutArea||tool==='obstacle'&&!!(building||draftObject?.topLayout)||(tool==='roof'&&!draftObject&&!active.carport&&active.pitch?.kind!=='single');
+ const showDimensions=allowRoofDimensions&&embedded&&intent==='create'&&tool==='roof'&&!active.carport&&!active.shadingOnly&&!polygonMode;
+ const [dimensions,setDimensions]=useState({length:'',width:''});
+ const [dimensionAnchor,setDimensionAnchor]=useState<HTMLElement|null>(null);
+ useLayoutEffect(()=>{
+  if(showDimensions)setDimensionAnchor(document.getElementById('roof-dimension-fields'));
+ },[showDimensions]);
+ const validDimension=(value:string)=>value===''||Number(value)>=MIN_ROOF_SIDE&&Number(value)<=MAX_ROOF_SIDE;
+ const dimensionsValid=!showDimensions||validDimension(dimensions.length)&&validDimension(dimensions.width);
+ const exactRect=(rect:DrawingRect,metersPerUnit=1)=>showDimensions&&dimensionsValid&&rect.firstEdgeSide
+  ?resizeDrawnRoof(rect,rect.firstEdgeSide,dimensions.length===''?undefined:Number(dimensions.length)/metersPerUnit,dimensions.width===''?undefined:Number(dimensions.width)/metersPerUnit)
+  :rect;
  const orthoPolygon=polygonMode&&!cropping&&!layoutArea&&tool==='roof'&&active.pitch?.kind==='gable';
  const snapTargets=useMemo(()=>{
   if(!hasContext||!base.metersPerPixel)return [];
@@ -104,23 +119,24 @@ export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraft
    return {point:currentPoints[0],guides:[] as SnapGuide[],closing:true};
   }
   if(skipSnap)return {point:raw,guides:[] as SnapGuide[],closing:false};
-  const snap=snapPolygonPoint(raw,currentPoints,unit,viewRad,orthoPolygon&&currentPoints.length?currentPoints.at(-1):undefined);
-  return snap?{point:snap.point,guides:snap.guides,closing:false}:{point:raw,guides:[] as SnapGuide[],closing:false};
+  const alignment=snapPolygonPoint(raw,currentPoints,unit,viewRad,orthoPolygon&&currentPoints.length?currentPoints.at(-1):undefined);
+  const snap=cropping||orthoPolygon?alignment:snapAlignedOutline(raw,alignment,drawingTargets,unit,viewRad);
+  return snap?{...snap,closing:false}:{point:raw,guides:[] as SnapGuide[],closing:false};
  };
  const snapPoint=(prev:Point|undefined,p:Point)=>snapDrawingPoint(p,drawingTargets,unit,prev?[prev]:[],viewRad)?.point??p;
  const fitCarportEnd=(p:Point)=>fixedCarport&&draftRegion&&base.metersPerPixel&&points.length===1
   ?snapCarportEnd(points[0],p,draftRegion.moduleSpec,base.metersPerPixel):p;
  const [editObjectHeight,setEditObjectHeight]=useState(activeObject?.height??obstacleHeight);
  const fit=()=>{const s=svg.current;if(!s)return;const aspect=s.clientWidth/Math.max(1,s.clientHeight);
-  if(embedded&&(draftObject&&intent!=='reshape-object'||layoutArea)&&base.metersPerPixel){setPixels(s.clientWidth);setView(drawingObjectView(active,base,s.clientWidth,s.clientHeight));return;}
+  if(embedded&&(draftObject&&intent!=='reshape-object'||layoutArea)&&base.metersPerPixel){setPixels(s.clientWidth);setView(drawingObjectView(active,drawingCoordinates,s.clientWidth,s.clientHeight,layoutArea?.canopy?1.3:undefined));return;}
   if(embedded&&base.metersPerPixel){const b=projectBounds(hasContext?roofs:[]),k=base.metersPerPixel,height=Math.max(b.depth,b.width/aspect,40)*1.25/k,width=height*aspect,center=worldToImage(b,outlineCoordinates);setPixels(s.clientWidth);setView({x:center.x-width/2,y:center.z-height/2,width,height});return;}
   const height=Math.max(base.height,base.width/aspect)*1.04,width=height*aspect;setPixels(s.clientWidth);setView({x:(base.width-width)/2,y:(base.height-height)/2,width,height});};
  const viewChange=useRef(onViewChange);viewChange.current=onViewChange;
  useEffect(()=>{if(embedded)viewChange.current?.({...view,viewportHeight:svg.current?.clientHeight});},[embedded,view]);
  const previousFitSignal=useRef(fitSignal);
  useEffect(()=>{if(previousFitSignal.current!==fitSignal){previousFitSignal.current=fitSignal;fit();}},[fitSignal]);
- useLayoutEffect(()=>{if(svg.current)setPixels(svg.current.clientWidth);if(embedded&&(draftObject&&intent!=='reshape-object'||layoutArea)||!initialView)fit();else if(svg.current){const h=svg.current.clientHeight,height=initialView.height*h/(initialView.viewportHeight??h),width=height*svg.current.clientWidth/Math.max(1,h);setView({...initialView,x:initialView.x+(initialView.width-width)/2,y:initialView.y+(initialView.height-height)/2,width,height});}const obs=new ResizeObserver(()=>{const s=svg.current;if(!s)return;setPixels(s.clientWidth);setView(v=>{const width=v.height*s.clientWidth/Math.max(1,s.clientHeight);return {...v,x:v.x+(v.width-width)/2,width};});});if(svg.current)obs.observe(svg.current);return()=>obs.disconnect();},[base.width,base.height]);
- useEffect(()=>{const down=(e:KeyboardEvent)=>{if(e.key==='Alt')setAltDown(true);if(isTextEditing(e.target))return;if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();if(e.shiftKey||e.key.toLowerCase()==='y')keyboard.current.redo();else keyboard.current.undo();return;}if(e.code==='Space'){space.current=true;e.preventDefault();}if(e.key==='Escape'){if(horizonPicking&&!horizonOnly){setHorizonPicking(false);setHorizonPoints([]);setNotice(tx('已退出水平标定'));return;}setPendingRect(undefined);setPendingRedo(undefined);setPointRedo([]);setEditRedo(undefined);resize.current=undefined;setEdited(undefined);setPoints([]);setHover(undefined);setNotice(tx('已取消当前绘制'));if(intent==='reshape'||intent==='reshape-object'||horizonOnly||cuttingSpans)cancelEdit.current();}if(e.key==='Backspace'){e.preventDefault();if(horizonPicking)setHorizonPoints(p=>p.slice(0,-1));else if(cuttingSpans)setCutPositions(cs=>cs.slice(0,-1));else setPoints(p=>p.slice(0,-1));}};const up=(e?:KeyboardEvent)=>{if(!e||e.key==='Alt')setAltDown(false);if(!e||e.code==='Space')space.current=false;};window.addEventListener('keydown',down);window.addEventListener('keyup',up);const blur=()=>up();window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};},[horizonPicking,horizonOnly,cuttingSpans,intent]);
+ useLayoutEffect(()=>{if(svg.current)setPixels(svg.current.clientWidth);if(!initialView)fit();else if(svg.current){const h=svg.current.clientHeight,height=initialView.height*h/(initialView.viewportHeight??h),width=height*svg.current.clientWidth/Math.max(1,h);setView({...initialView,x:initialView.x+(initialView.width-width)/2,y:initialView.y+(initialView.height-height)/2,width,height});}const obs=new ResizeObserver(()=>{const s=svg.current;if(!s)return;setPixels(s.clientWidth);setView(v=>{const width=v.height*s.clientWidth/Math.max(1,s.clientHeight);return {...v,x:v.x+(v.width-width)/2,width};});});if(svg.current)obs.observe(svg.current);return()=>obs.disconnect();},[base.width,base.height]);
+ useEffect(()=>{const down=(e:KeyboardEvent)=>{if(e.key==='Alt')setAltDown(true);if(isTextEditing(e.target))return;if((e.ctrlKey||e.metaKey)&&!e.altKey&&['z','y'].includes(e.key.toLowerCase())){e.preventDefault();if(e.shiftKey||e.key.toLowerCase()==='y')keyboard.current.redo();else keyboard.current.undo();return;}if(e.code==='Space'){space.current=true;e.preventDefault();}if(e.key==='Escape'){if(horizonPicking&&!horizonOnly){setHorizonPicking(false);setHorizonPoints([]);setNotice(tx('已退出水平标定'));return;}setPendingRect(undefined);setPendingRedo(undefined);setPointRedo([]);setEditRedo(undefined);resize.current=undefined;setEdited(undefined);setPoints([]);setHover(undefined);setNotice(tx('已取消当前绘制'));if(intent==='reshape'||intent==='reshape-object'||layoutArea||horizonOnly||cuttingSpans)cancelEdit.current();}if(e.key==='Backspace'){e.preventDefault();if(horizonPicking)setHorizonPoints(p=>p.slice(0,-1));else if(cuttingSpans)setCutPositions(cs=>cs.slice(0,-1));else setPoints(p=>p.slice(0,-1));}};const up=(e?:KeyboardEvent)=>{if(!e||e.key==='Alt')setAltDown(false);if(!e||e.code==='Space')space.current=false;};window.addEventListener('keydown',down);window.addEventListener('keyup',up);const blur=()=>up();window.addEventListener('blur',blur);return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};},[horizonPicking,horizonOnly,cuttingSpans,intent,!!layoutArea]);
  useEffect(()=>{const s=svg.current;if(!s)return;const wheel=(e:WheelEvent)=>{e.preventDefault();const box=s.getBoundingClientRect(),u=(e.clientX-box.left)/box.width,v=(e.clientY-box.top)/box.height;const rad=viewRotationRef.current*Math.PI/180,cos=Math.cos(rad),sin=Math.sin(rad);setView(old=>{const width=Math.max(base.width/80,Math.min(base.width*3,old.width*Math.exp(Math.max(-150,Math.min(150,e.deltaY))*.002)));const factor=width/old.width,height=old.height*factor;const ox=(u-.5)*old.width,oy=(v-.5)*old.height;const ix=ox*cos+oy*sin,iz=-ox*sin+oy*cos;const cx=old.x+old.width/2+(1-factor)*ix,cy=old.y+old.height/2+(1-factor)*iz;return {x:cx-width/2,y:cy-height/2,width,height};});};s.addEventListener('wheel',wheel,{passive:false});return()=>s.removeEventListener('wheel',wheel);},[base.width]);
  const pos=(e:React.PointerEvent)=>{const m=(worldGroup.current??svg.current)?.getScreenCTM();if(!m)return null;const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(m.inverse());return {x:p.x,z:p.y};};
  function choose(t:typeof tool){setPointRedo([]);if(t==='roof')setForm(active.pitch?.kind??'flat');if(t==='carport')setForm(active.carport?.double?'double-carport':'single-carport');setTool(t);setPoints([]);setHover(undefined);setNotice(t==='select'?tx('点击屋面选择'):tx('先点一条边的两个端点，再点第三点确定宽度'));}
@@ -152,9 +168,9 @@ export function ImageEditor({toolbarAnchor='roof',layoutArea,draftObject,onDraft
    if(points.length<64){setPoints(previous=>[...previous,snapped.point]);setPointRedo([]);}
    return;
   }
-if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo(undefined);setPointRedo([]);if((intent==='reshape'&&!redraw)||intent==='reshape-object')return;if(p.x<0||p.z<0||p.x>base.width||p.z>base.height)return;
+if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo(undefined);setPointRedo([]);if((intent==='reshape'&&!redraw)||intent==='reshape-object')return;
   if(tool==='select'){const w=imageToWorld(p,base);const hit=[...roofs].reverse().find(r=>containsRect(roofRect(r),{...w,width:0,depth:0,yaw:0}));if(hit)onActive(hit.id);return;}
-  if(!base.metersPerPixel)return;if(points.length===0&&lastCreatedId){setLastCreatedId(null);setRegionName(nextName());}if(polygonMode&&(layoutArea||tool==='roof')){const snapped=computePolygonSnap(p,points,skipSnap);if(snapped.closing){completePolygon();return;}if(points.length>=64){setNotice(tx('最多 64 个顶点，请闭合轮廓'));return;}setPoints([...points,snapped.point]);setNotice(tx('依次点选转角，点击起点或“闭合屋面”完成'));return;}
+  if(!base.metersPerPixel)return;if(points.length===0&&lastCreatedId){setLastCreatedId(null);setRegionName(nextName());}if(polygonMode&&polygonAllowed){const snapped=computePolygonSnap(p,points,skipSnap);if(snapped.closing){completePolygon();return;}if(points.length>=64){setNotice(tx('最多 64 个顶点，请闭合轮廓'));return;}setPoints([...points,snapped.point]);setNotice(tx('依次点选转角，点击起点或“闭合屋面”完成'));return;}
   if(points.length<2){
    const next=fitCarportEnd(skipSnap?p:snapPoint(points[0],p));
    if(fixedCarport&&next===points[0])return;
@@ -163,21 +179,24 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    else setNotice(fixedCarport?tx('在长边任一侧点选，车棚宽度自动计算'):tx('再点第三点确定屋面宽度'));
    return;
   }
-  const draft=rectangleFromThree(points[0],points[1],skipSnap?p:snapPoint(undefined,p),carportWidth===undefined?undefined:carportWidth/base.metersPerPixel);if(!draft){setNotice(tx('宽度太小，请重新选择第三点'));return;}const r=metricRect(draft,base);
-  if(corners(draft).some(p=>p.x<0||p.z<0||p.x>base.width||p.z>base.height)){setNotice(tx('轮廓超出图纸，请重新选择第三点'));return;}
-  commitRect(r);
+  const draft=rectangleFromThree(points[0],points[1],skipSnap?p:snapPoint(undefined,p),carportWidth===undefined?undefined:carportWidth/base.metersPerPixel);if(!draft){setNotice(tx('宽度太小，请重新选择第三点'));return;}const r=metricRect(draft,drawingCoordinates);
+  const firstEdgeSide=showDimensions?(toLocal(points[0],draft).z<0?1:-1):undefined;
+  commitRect({...r,firstEdgeSide});
  }
  function commitCrop(){
   if(!validBaseImageCrop(points,base)){setNotice(tx('底图修剪轮廓无效'));return;}
   onBase({...base,crop:points});finish();
  }
- function completePolygon(){try{const yaw=Math.abs(viewRotation)>.05?viewRad:0;commitRect(polygonRect(points.map(p=>imageToWorld(p,base)),yaw));}catch(e){setNotice((e as Error).message);}}
- function commitRect(r:Rect,finalize=false){
+ function completePolygon(){try{const yaw=Math.abs(viewRotation)>.05?viewRad:0;commitRect(polygonRect(points.map(p=>imageToWorld(p,drawingCoordinates)),yaw));}catch(e){setNotice((e as Error).message);}}
+ function commitRect(source:DrawingRect,finalize=false){
+  if(!dimensionsValid){setNotice(tx('屋面边长需在 2–500m 之间'));return;}
+  let r=exactRect(source);
   if(layoutArea){
    const outline=corners(r).map(p=>toLocal(p,active));
-   const problem=layoutAreaProblem({layoutArea:outline,layoutAreaEnabled:true},active.roof);
+   const yaw=r.yaw-active.yaw;
+   const problem=layoutArea.problem?.(outline,yaw)??layoutAreaProblem({layoutArea:outline,layoutAreaEnabled:true},active.roof);
    if(problem){setNotice(problem);return;}
-   if(finalize){layoutArea.apply(outline);finish();return;}
+   if(finalize){layoutArea.apply(outline,yaw);finish();return;}
    setPendingRect(r);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);return;
   }
   if(tool==='roof'||tool==='carport'){
@@ -188,17 +207,17 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    if(existing.length>=50){setNotice(tx('当前最多支持 50 个屋面'));return;}
    if(existing.some(o=>overlaps(roofRect(o),r))){setNotice(tx('与已有屋面重叠，请重新圈定'));return;}
    if(embedded&&!finalize&&draftRegion){
-    setPendingRect(r);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);
+    setPendingRect(source);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);
     onDraftRegion?.(drawingRegionGeometry(draftRegion,r,!!fixedCarport));setNotice(tx('轮廓已绘制，可调整参数后确认'));return;
    }
-   const prefix=tool==='carport'?tx('车棚'):tx('屋面');let n=1;while(existing.some(r=>r.name===`${prefix} ${n}`))n++;
+   const prefix=draftRegion?.carport?.canopy||form==='solar-canopy'?tx('光伏棚'):tool==='carport'?tx('车棚'):tx('屋面');let n=1;while(existing.some(r=>r.name===`${prefix} ${n}`))n++;
    let created:RoofDesign={...(draftRegion??(tool==='carport'?carportFromPrevious(active,`${prefix} ${n}`):roofFromPrevious(active,`${prefix} ${n}`))),x:r.x,z:r.z,yaw:r.yaw,roof:{width:r.width,depth:r.depth,outline:r.outline}};
    created.name=(embedded?draftRegion?.name:regionName)?.trim()||`${prefix} ${n}`;setRegionName(created.name);setLastCreatedId(created.id);
    if(draftRegion){
-    if(!pendingRect)created={...drawingRegionGeometry(draftRegion,r,!!fixedCarport),name:created.name};
+    if(!pendingRect||source.firstEdgeSide)created={...drawingRegionGeometry(draftRegion,r,!!fixedCarport),name:created.name};
    }else if(form)created=initialRegionForm(created,form);
    else if(r.outline)created=applyRegionForm(created,'flat');
-   if(created.carport)created.layoutOptions={...created.layoutOptions,portrait:!fixedCarport&&carportPortrait(created.roof)};
+   if(created.carport&&!created.carport.canopy)created.layoutOptions={...created.layoutOptions,portrait:!fixedCarport&&carportPortrait(created.roof)};
    onRoofs([...existing,created]);onActive(created.id);onBase({...base,frame:{x:0,y:0,width:base.width,height:base.height}});setNotice(tx('{0} 已添加',created.name));if(!continuous){onRegionCreated?.(created);finish();return;}
   }else{
    if(!containsRect(roofRect(active),r)){setNotice(tx('障碍物须位于当前选中屋面内'));return;}
@@ -208,23 +227,25 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
     try{const staged=drawingObjectGeometry(active,draftObject,r);onDraftObject?.(staged);setPendingRect(r);setPendingRedo(undefined);setPoints([]);setHover(undefined);setPointRedo([]);setNotice(tx('轮廓已绘制，可调整参数后确认'));}catch(error){setNotice((error as Error).message);}return;
    }
    const prefix=tool==='keepout'?tx('禁布区'):building?tx('附属建筑'):tx('障碍物');
-   const o=draftObject?{...drawingObjectGeometry(active,draftObject,r),name:draftObject.name.trim()||initialObjectName.current||`${prefix} ${active.obstacles.length+1}`}:{...r,...toLocal(r,active),yaw:r.yaw-active.yaw,id:newId(),kind:tool==='keepout'?'keepout' as const:'obstacle' as const,...(building&&tool==='obstacle'?{topLayout:{enabled:false,tilt:10,edge:.5}}:{}),name:`${prefix} ${active.obstacles.length+1}`,height:tool==='keepout'?0:obstacleHeight};
-   onRoofs(roofs.map(s=>s.id===active.id?embedded?appendDrawingObject(s,o):{...s,obstacles:[...s.obstacles,o]}:s));setNotice(tx('已添加到 {0}',active.name));if(embedded){onObjectCreated?.(o.id);finish();return;}
+   const o=draftObject?{...drawingObjectGeometry(active,draftObject,r),name:draftObject.name.trim()||initialObjectName.current||`${prefix} ${active.obstacles.length+1}`}:{...r,...toLocal(r,active),yaw:r.yaw-active.yaw,id:newId(),kind:tool==='keepout'?'keepout' as const:'obstacle' as const,...(building&&tool==='obstacle'?{topLayout:{enabled:false,tilt:10,edge:.5,parapetHeight:DEFAULT_ANNEX_PARAPET_HEIGHT}}:{}),name:`${prefix} ${active.obstacles.length+1}`,height:tool==='keepout'?0:obstacleHeight};
+   const object=draftObject?o:drawingObjectGeometry(active,o,r);
+   onRoofs(roofs.map(s=>s.id===active.id?embedded?appendDrawingObject(s,object):{...s,obstacles:[...s.obstacles,object]}:s));setNotice(tx('已添加到 {0}',active.name));if(embedded){onObjectCommit?.(object);finish();return;}
   }
   setPoints([]);
  }
- const editingRoof=intent==='reshape'&&!redraw,editingObject=intent==='reshape-object',editing=editingRoof||editingObject,minimumEditSize=editingObject?.2:2;
- const editRect=editingObject&&activeObject?worldObstacle(activeObject,active):roofRect(active);
+ const editingRoof=intent==='reshape'&&!redraw,editingObject=intent==='reshape-object',editing=editingRoof||editingObject||!!layoutArea?.initial,minimumEditSize=editingObject?.2:2;
+ const editRect=layoutArea?.initial??(editingObject&&activeObject?worldObstacle(activeObject,active):roofRect(active));
  const applyEdit=()=>{
   try{
    const next=edited??editRect;
-   if(edited&&!base.blank&&corners(imageRect(next)).some(p=>p.x<0||p.z<0||p.x>base.width||p.z>base.height))throw new Error(tx('轮廓超出图纸'));
+   if(layoutArea?.initial){commitRect(next,true);return;}
    if(editingObject){
     if(!activeObject)throw new Error(tx('未找到所选对象'));
     const draft=draftObject??{...activeObject,height:editObjectHeight};
     if(edited||draft.name!==activeObject.name||draft.height!==activeObject.height||draft.topLayout!==activeObject.topLayout){
      const updated=drawingObjectGeometry(active,draft,next);
      onRoofs(roofs.map(r=>r.id===active.id?invalidateRoofLayoutForElements(r,r.obstacles.map(o=>o.id===updated.id?updated:o)):r));
+     onObjectCommit?.(updated,activeObject);
     }
    }else if(edited){
     const source=roofs.map(item=>draftRegion&&item.id===activeId?draftRegion:item);
@@ -293,22 +314,23 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
   const x=(left+right)/2,z=(top+bottom)/2,c=Math.cos(rect.yaw),s=Math.sin(rect.yaw);
   setEdited({...rect,x:rect.x+x*c+z*s,z:rect.z-x*s+z*c,width:right-left,depth:bottom-top});
  };
- const activePolyMode=!horizonPicking&&!cuttingSpans&&!editing&&(cropping||(polygonMode&&(!!layoutArea||tool==='roof')));
+ const activePolyMode=!horizonPicking&&!cuttingSpans&&!editing&&(cropping||(polygonMode&&polygonAllowed));
  const polySnap=activePolyMode&&hover?computePolygonSnap(hover,points,altDown):undefined;
  const drawingSnap=!horizonPicking&&!cuttingSpans&&!cropping&&!editing&&!activePolyMode&&tool!=='select'&&hover&&!altDown
   ?snapDrawingPoint(hover,drawingTargets,unit,points.length===1?[points[0]]:[],viewRad):undefined;
  const previewHover=horizonPicking||cuttingSpans?hover:activePolyMode?polySnap?.point??hover:(drawingSnap?.point??hover)&&fitCarportEnd(drawingSnap?.point??hover!);
  const activeGuides=editing?dragGuides:activePolyMode?(polySnap?.guides??[]):[];
  const closingSnap=!!polySnap?.closing;
- const draft=!horizonPicking&&!polygonMode&&points.length===2&&previewHover?rectangleFromThree(points[0],points[1],previewHover,carportWidth===undefined?undefined:carportWidth/base.metersPerPixel!):null;
- const color=horizonPicking?'#0d9488':cropping||layoutArea?'#307c77':(tool==='obstacle'||tool==='keepout')?'#dc4c26':'#1478db';
+ const measuredDraft=!horizonPicking&&!polygonMode&&points.length===2&&previewHover?rectangleFromThree(points[0],points[1],previewHover,carportWidth===undefined?undefined:carportWidth/base.metersPerPixel!):null;
+ const draft=measuredDraft&&exactRect({...measuredDraft,firstEdgeSide:toLocal(points[0],measuredDraft).z<0?1:-1},base.metersPerPixel);
+ const color=horizonPicking?'#0d9488':cropping?'#307c77':layoutArea?layoutArea.canopy?'#197f89':'#5e718b':(tool==='obstacle'||tool==='keepout')?'#dc4c26':'#1478db';
  const poly=(r:Rect)=>corners(r).map(p=>`${p.x},${p.z}`).join(' ');
  const imageRect=(r:Rect):Rect=>({...r,...worldToImage(r,outlineCoordinates),width:r.width/base.metersPerPixel!,depth:r.depth/base.metersPerPixel!,outline:r.outline?.map(p=>({x:p.x/base.metersPerPixel!,z:p.z/base.metersPerPixel!}))});
  const marker=(p:Point,i:number)=><g key={i} pointerEvents="none"><circle cx={p.x} cy={p.z} r={6*unit} fill="white" stroke="#162b43" strokeWidth={2} vectorEffect="non-scaling-stroke"/><circle cx={p.x} cy={p.z} r={2*unit} fill={color}/></g>;
  const label=(p:Point,text:string)=><g transform={`translate(${p.x} ${p.z}) rotate(${-viewRotation}) scale(${unit})`} pointerEvents="none"><rect x={-text.length*3.5-8} y={-25} width={text.length*7+16} height={21} rx={4} fill="white" stroke="#33465e" strokeWidth={1}/><text y={-11} textAnchor="middle" fontSize={12} fill="#17344a">{text}</text></g>;
  const midpoint=(a:Point,b:Point):Point=>({x:(a.x+b.x)/2,z:(a.z+b.z)/2});
- const sizeLabels=(rect:Rect,width:number,depth:number)=>{const cs=corners(rect);if(rect.outline)return <>{cs.map((a,i)=>{const b=cs[(i+1)%cs.length];return <g key={i}>{label(midpoint(a,b),`${(Math.hypot(a.x-b.x,a.z-b.z)*base.metersPerPixel!).toFixed(2)} m`)}</g>;})}</>;return <>{label(midpoint(cs[0],cs[1]),fixedCarport?tx('长 {0} m',width.toFixed(2)):tx('宽 {0} m',width.toFixed(2)))}{label(midpoint(cs[1],cs[2]),fixedCarport?tx('宽 {0} m',depth.toFixed(2)):tx('长 {0} m',depth.toFixed(2)))}</>;};
- const pendingGeometry=pendingRect&&carportWidth!==undefined?{...pendingRect,depth:carportWidth}:pendingRect;
+ const sizeLabels=(rect:Rect,width:number,depth:number)=>{const cs=corners(rect);if(rect.outline)return <>{cs.map((a,i)=>{const b=cs[(i+1)%cs.length];return <g key={i}>{label(midpoint(a,b),`${(Math.hypot(a.x-b.x,a.z-b.z)*base.metersPerPixel!).toFixed(2)} m`)}</g>;})}</>;return <>{label(midpoint(cs[0],cs[1]),fixedCarport||showDimensions?tx('长 {0} m',width.toFixed(2)):tx('宽 {0} m',width.toFixed(2)))}{label(midpoint(cs[1],cs[2]),fixedCarport||showDimensions?tx('宽 {0} m',depth.toFixed(2)):tx('长 {0} m',depth.toFixed(2)))}</>;};
+ const pendingGeometry=pendingRect&&(carportWidth!==undefined?{...pendingRect,depth:carportWidth}:exactRect(pendingRect));
  // The rectangle preview already draws and labels the measured first edge.
  const lineEnd=draft?undefined:points.length===1?previewHover:points[1];
  const format=(d:number)=>base.metersPerPixel?`${(d*base.metersPerPixel).toFixed(2)} m`:`${d.toFixed(1)} px`;
@@ -347,9 +369,20 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
   onRoofs(roofs.map(r=>r.id===active.id?{...r,pitch:nextPitch,arrays:[],previous:r.arrays.length?r.arrays:r.previous,layoutSignature:'',layoutMessage:tx('连坡分跨已更新，请重新布置')}:r));
   finish();
  };
- const confirmDisabled=horizonOnly?true:cuttingSpans?false:embedded&&!editing&&(intent==='create'||!!draftObject||!!layoutArea)?!pendingRect&&!(polygonMode&&points.length>=3):!editing&&polygonMode&&points.length>0&&points.length<3;
+ const confirmDisabled=!dimensionsValid||horizonOnly?true:cuttingSpans?false:embedded&&!editing&&(intent==='create'||!!draftObject||!!layoutArea)?!pendingRect&&!(polygonMode&&points.length>=3):!editing&&polygonMode&&points.length>0&&points.length<3;
  const viewCenterX=view.x+view.width/2,viewCenterY=view.y+view.height/2;
- return <div className={`image-editor${embedded?' image-editor-embedded':''}`} data-outline-editing={editing||horizonPicking||cuttingSpans?true:undefined} data-carport-drawing={fixedCarport?true:undefined} role={embedded?'region':'dialog'} aria-label={tx('底图标定与绘制')}>
+ return <div className={`image-editor${embedded?' image-editor-embedded':''}`} data-outline-editing={editing||horizonPicking||cuttingSpans?true:undefined} data-carport-drawing={fixedCarport?true:undefined} data-layout-drawing={layoutArea?true:undefined} role={embedded?'region':'dialog'} aria-label={tx('底图标定与绘制')}>
+  {showDimensions&&dimensionAnchor&&createPortal(<>
+   {(['length','width'] as const).map(side=>{
+    const label=side==='length'?tx('屋面长度 m'):tx('屋面宽度 m');
+    return <div key={side} className="property-row">
+     <Icon name={side==='length'?'ruler':'spacing'}/><span className="property-spacer">{label.slice(0,-2)}</span>
+     <NumericInput aria-label={label} aria-invalid={!validDimension(dimensions[side])} min={MIN_ROOF_SIDE} max={MAX_ROOF_SIDE} step="any"
+      value={dimensions[side]} allowEmpty onChange={event=>setDimensions({...dimensions,[side]:event.currentTarget.value})}/>
+     <small>m</small>
+    </div>;
+   })}
+  </>,dimensionAnchor)}
   <div ref={drawingTools} style={embedded?{top:toolbarTop}:undefined} className="image-tools grouped-drawing-tools" role="toolbar" aria-label={tx('绘制工具')}>{cuttingSpans?<>
    <div className="drawing-tool-group" role="group" aria-label={tx('连坡切割')}>
     <button className="icon-button" disabled={!cutPositions.length} title={embedded?undefined:tx('撤回一条切割线')} data-tooltip={embedded?tx('撤回切割线'):undefined} aria-label={tx('撤回切割线')} onClick={()=>setCutPositions(cs=>cs.slice(0,-1))}><Icon name="reset"/></button>
@@ -377,7 +410,7 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    </div>
   </>:<>
    <div className="drawing-tool-group" hidden={embedded} role="group" aria-label={tx('绘制')}>{([['carport',tx('车棚'),'carport'],['obstacle',tx('障碍物'),'box'],['keepout',tx('禁布区'),'forbidden']] as const).filter(([id])=>!editing&&id===initialTool).map(([id,label,icon])=><button key={id} disabled={id==='carport'?!base.metersPerPixel:!base.frame} className={tool===id?'selected':''} aria-pressed={tool===id} onClick={()=>choose(id)}><Icon name={icon}/>{building&&id==='obstacle'?tx('附属建筑'):label}</button>)}</div>
-   {(embedded||polygonAllowed&&!editing)&&<div className="drawing-tool-group" role="group" aria-label={tx('屋面圈选方式')}>{(embedded&&draftObject?[false]:[false,true]).map(poly=><button key={String(poly)} disabled={editing||poly&&!polygonAllowed} className={!horizonPicking&&polygonMode===poly?'icon-button selected':'icon-button'} title={embedded?undefined:poly?tx('多边形'):tx('矩形')} data-tooltip={embedded?(poly?tx('多边形'):tx('矩形')):undefined} aria-label={poly?tx('多边形'):tx('矩形')} aria-pressed={!horizonPicking&&polygonMode===poly} onClick={()=>{setHorizonPicking(false);setHorizonPoints([]);setPolygonMode(poly);setPoints([]);setPointRedo([]);setHover(undefined);setNotice(poly?tx('依次点选屋面转角，点击起点闭合'):tx('先点一条边的两个端点，再点第三点确定宽度'));}}><Icon name={poly?'l-polygon':'rectangle'}/></button>)}</div>}
+   {(embedded||polygonAllowed&&!editing)&&<div className="drawing-tool-group" role="group" aria-label={tx('屋面圈选方式')}>{(embedded&&draftObject&&!polygonAllowed?[false]:[false,true]).map(poly=><button key={String(poly)} disabled={editing||poly&&!polygonAllowed} className={!horizonPicking&&polygonMode===poly?'icon-button selected':'icon-button'} title={embedded?undefined:poly?tx('多边形'):tx('矩形')} data-tooltip={embedded?(poly?tx('多边形'):tx('矩形')):undefined} aria-label={poly?tx('多边形'):tx('矩形')} aria-pressed={!horizonPicking&&polygonMode===poly} onClick={()=>{setHorizonPicking(false);setHorizonPoints([]);setPolygonMode(poly);setPendingRect(undefined);setPendingRedo(undefined);setPoints([]);setPointRedo([]);setHover(undefined);setNotice(poly?tx('依次点选屋面转角，点击起点闭合'):tx('先点一条边的两个端点，再点第三点确定宽度'));}}><Icon name={poly?'l-polygon':'rectangle'}/></button>)}</div>}
    {onViewRotation&&<div className="drawing-tool-group" role="group" aria-label={tx('画布方向')}>
     <button className={`icon-button${horizonPicking?' selected':''}`} title={embedded?undefined:tx('标定水平方向（旋转画布）')} data-tooltip={embedded?tx('标定水平方向'):undefined} aria-label={tx('标定水平方向')} aria-pressed={horizonPicking} onClick={()=>{setHorizonPicking(v=>{const next=!v;setHorizonPoints([]);setNotice(next?tx('沿底图参考边点击两点，将其旋转为水平方向'):tx('已退出水平标定'));return next;});}}><Icon name="level-view"/></button>
     {Math.abs(viewRotation)>.05&&<button className="icon-button" title={embedded?undefined:tx('恢复正北方向')} data-tooltip={embedded?tx('恢复正北方向'):undefined} aria-label={tx('恢复正北方向')} onClick={()=>{onViewRotation(0);setNotice(tx('画布已恢复正北方向'));}}><Icon name="reset"/></button>}
@@ -393,14 +426,14 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
    {!embedded&&editingObject&&<><span>{tx('修改：')}{activeObject?.name??tx('所选对象')}</span><button onClick={finish}>{tx('取消')}</button></>}
    <div className="drawing-exit-actions">
     {layoutArea?.clear&&<button className="icon-button" type="button" aria-label={tx('清除范围')} title={embedded?undefined:tx('清除范围')} data-tooltip={embedded?tx('清除范围'):undefined} onClick={()=>{layoutArea.clear?.();finish();}}><Icon name="trash"/></button>}
-    <button className="icon-button drawing-confirm" title={embedded?undefined:tx('完成并返回 · 右键')} data-tooltip={embedded?tx('完成并返回 · 右键'):undefined} aria-label={tx('完成并返回')} disabled={confirmDisabled} onClick={editing?applyEdit:pendingRect?()=>commitRect(pendingRect,true):embedded&&polygonMode&&points.length>=3?()=>{try{const yaw=Math.abs(viewRotation)>.05?viewRad:0;commitRect(polygonRect(points.map(p=>imageToWorld(p,base)),yaw),true);}catch(e){setNotice((e as Error).message);}}:polygonMode&&points.length?completePolygon:finish}><Icon name="check"/></button>
+    <button className="icon-button drawing-confirm" title={embedded?undefined:tx('完成并返回 · 右键')} data-tooltip={embedded?tx('完成并返回 · 右键'):undefined} aria-label={tx('完成并返回')} disabled={confirmDisabled} onClick={editing?applyEdit:pendingRect?()=>commitRect(pendingRect,true):embedded&&polygonMode&&points.length>=3?()=>{try{const yaw=Math.abs(viewRotation)>.05?viewRad:0;commitRect(polygonRect(points.map(p=>imageToWorld(p,drawingCoordinates)),yaw),true);}catch(e){setNotice((e as Error).message);}}:polygonMode&&points.length?completePolygon:finish}><Icon name="check"/></button>
     <button className="icon-button" onClick={finish} title={embedded?undefined:tx('返回工作台')} data-tooltip={embedded?tx('取消'):undefined} aria-label={embedded?tx('取消'):tx('返回工作台')}><Icon name={embedded?'close':'back'}/></button>
    </div>
   </>}</div>
   {!embedded&&(['obstacle','keepout','reshape-object'] as string[]).includes(intent)&&<div className="drawing-roof-context">{active.name}</div>}
   {!embedded&&<Compass angle={(base.northAngle??0)+viewRotation}/>}
 
-  <div className="drawing-status" hidden={embedded&&!layoutArea&&!editing&&!fixedCarport&&!horizonPicking&&!cuttingSpans} title={embedded?undefined:tx('滚轮缩放 · 中键 / 空格拖动')}><span role="status">{editing&&!horizonPicking&&notice===tx('先点一条边的两个端点，再点第三点确定宽度')?tx('拖动角点或边调整轮廓，完成后应用'):notice}</span><span>{tx('滚轮缩放 · 中键 / 空格拖动')}</span></div>
+  <div className="drawing-status" hidden={embedded&&!layoutArea&&!editing&&!fixedCarport&&!horizonPicking&&!cuttingSpans&&!showDimensions} title={embedded?undefined:tx('滚轮缩放 · 中键 / 空格拖动')}><span role="status">{editing&&!horizonPicking&&notice===tx('先点一条边的两个端点，再点第三点确定宽度')?tx('拖动角点或边调整轮廓，完成后应用'):notice}</span><span>{tx('滚轮缩放 · 中键 / 空格拖动')}</span></div>
   <svg ref={svg} viewBox={`${view.x} ${view.y} ${view.width} ${view.height}`} aria-label={tx('底图绘制画布')} preserveAspectRatio="none" style={{cursor:embedded&&panMode?"grab":editing&&!horizonPicking?"default":"crosshair",touchAction:"none",background:embedded?'transparent':base.blank?'#f1f3f5':undefined}} onContextMenu={e=>{e.preventDefault();if(horizonPicking){if(horizonOnly)finish();else{setHorizonPicking(false);setHorizonPoints([]);}return;}if(cuttingSpans){commitCutSpans();return;}if(cropping&&points.length>=3){commitCrop();return;}if(embedded&&(draftObject||layoutArea||intent==='create'||editing))drawingTools.current?.querySelector<HTMLButtonElement>('.drawing-confirm:not(:disabled)')?.click();}} onPointerDown={e=>{if(e.button===1||e.button===0&&(space.current||embedded&&panMode)){e.preventDefault();pan.current={x:e.clientX,y:e.clientY,view};e.currentTarget.setPointerCapture(e.pointerId);return;}if(e.button===0&&editing&&!horizonPicking)return;if(e.button===0){const p=pos(e);if(p)point(p,e.altKey);}}} onPointerMove={e=>{if(cutDrag.current){const p=pos(e);if(p){const idx=cutDrag.current.index;const next=snapCutCoordinate(p,e.altKey,idx);if(next!==undefined){setCutPositions(cs=>{const lo=idx>0?cs[idx-1]+MIN_GABLE_SPAN/2:-cutHalf+MIN_GABLE_SPAN/2;const hi=idx+1<cs.length?cs[idx+1]-MIN_GABLE_SPAN/2:cutHalf-MIN_GABLE_SPAN/2;const clamped=Math.max(lo,Math.min(hi,next));return cs.map((v,i)=>i===idx?Number(clamped.toFixed(4)):v);});}}return;}if(resize.current){const p=pos(e);if(p)dragOutline(p,e.altKey);return;}if(pan.current){const p=pan.current;const dx=(e.clientX-p.x)*p.view.width/e.currentTarget.clientWidth,dy=(e.clientY-p.y)*p.view.height/e.currentTarget.clientHeight,cos=Math.cos(viewRad),sin=Math.sin(viewRad);setView({...p.view,x:p.view.x-(dx*cos+dy*sin),y:p.view.y-(-dx*sin+dy*cos)});}else{const p=pos(e);if(p)setHover(p);}}} onPointerUp={e=>{cutDrag.current=undefined;setOutlineDrag(undefined);setDragSnap(undefined);setDragGuides([]);resize.current=undefined;pan.current=undefined;if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}} onPointerCancel={()=>{cutDrag.current=undefined;setOutlineDrag(undefined);setDragSnap(undefined);setDragGuides([]);if(resize.current)setEdited(resize.current.before);resize.current=undefined;pan.current=undefined;}}>
    <g ref={worldGroup} transform={Math.abs(viewRotation)>1e-4?`rotate(${viewRotation} ${viewCenterX} ${viewCenterY})`:undefined}>
    {!embedded&&!base.blank&&(cropping||base.visible!==false)&&<BaseImageClip crop={cropping?undefined:base.crop} opacity={cropping?undefined:base.opacity}>
@@ -430,7 +463,7 @@ if(pendingRect){setPendingRect(undefined);setPendingRedo(undefined);}setEditRedo
     </g>;
    })}
    </g>
-   {(dragSnap||drawingSnap||activeGuides.length>0)&&(()=>{
+   {(dragSnap||drawingSnap||polySnap?.target||activeGuides.length>0)&&(()=>{
     const target=dragSnap??previewHover??drawingSnap?.point;
     return target?<circle data-drawing-snap cx={target.x} cy={target.z} r={4*unit} fill="white" stroke={activeGuides.length?'#0d9488':color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none"/>:null;
    })()}

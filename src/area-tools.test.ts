@@ -1,5 +1,5 @@
 import {expect,test} from 'vitest';
-import {createOrUpdateObstacleArrayGroup,alignRoof,pasteObstacle,pasteRoof,patternObstacle,patternRoof} from './area-tools';
+import {createOrUpdateObstacleArrayGroup,alignRoof,pasteObstacle,pasteObstaclesAt,pasteRoof,patternObstacle,patternRoof} from './area-tools';
 import {corners,type Obstacle} from './domain';
 import {layoutSignatureFor,needsLayoutUpdate} from './layout-state';
 import {newRoof,roofRect,type RoofDesign} from './roof-project';
@@ -81,4 +81,14 @@ test('starts with one unchanged element and can reduce an existing group to its 
  expect(collapsed.memberIds).toEqual(['a']);
  expect(collapsed.obstacles[0].arrayGroup).toBeUndefined();
  expect(roof.obstacles).toEqual([origin]);
+});
+
+test('anchors a pasted group at the cursor and rejects the whole group if it does not fit',()=>{
+ const r=newRoof();
+ const a={id:'keepout',name:'Keepout',kind:'keepout' as const,x:0,z:0,yaw:.2,width:1,depth:1,height:0};
+ const b={...a,id:'second',x:3,z:1};
+ const pasted=pasteObstaclesAt(r,[a,b],{x:-4,z:2})!;
+ expect(pasted.map(({x,z})=>({x,z}))).toEqual([{x:-4,z:2},{x:-1,z:3}]);
+ expect(pasteObstaclesAt({...r,obstacles:[b]},[a,b],{x:0,z:0})).toBeNull();
+ expect(pasteObstaclesAt(r,[a,b],{x:r.roof.width/2-1,z:0})).toBeNull();
 });

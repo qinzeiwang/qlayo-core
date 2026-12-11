@@ -7,6 +7,7 @@ import {channelGeometry,instanceData,panelTexture} from './realistic';
 import {referenceCells,referenceGlass} from './pv-material';
 import {sunPosition} from './sun-position';
 import {photoRoofVertices,photoRoofArrays,photoRoofObjects} from './photo-roof';
+import {roofObstacle} from './roof-contact-geometry';
 import {gableCustomShell} from './gable-geometry';
 import {fitPhotoCamera} from './photo-camera';
 import {GROUND,solvePhotoCamera,solvePointCamera,type PhotoCamera} from './photo-solve';
@@ -44,9 +45,18 @@ function roofSetup(m:PhotoView,r:RoofDesign,options:PhotoRenderOptions,northAngl
  const sunVector=sunPosition(options.sun),sun=new T.Vector3(sunVector.x,sunVector.y,sunVector.z).applyAxisAngle(new T.Vector3(0,1,0),-northAngle*Math.PI/180-r.yaw);
  return {camera,sun,daylight:sunVector.daylight,elevation:sunVector.elevation,center:new T.Vector3(),span:Math.max(r.roof.width,r.roof.depth,objectTop),rmse:fit.rmse,build:stage=>{
   const roof=new T.BufferGeometry();roof.setAttribute('position',new T.BufferAttribute(photoRoofVertices(r.roof.width,r.roof.depth,r.pitch),3));roof.computeVertexNormals();stage.surface(roof);
-  for(const o of objects)stage.surface(new T.BoxGeometry(o.width,o.height,o.depth),new T.Vector3(o.x,o.baseHeight+o.height/2,o.z),o.yaw);
+  for(const o of objects)addPhotoObstacle(stage,o,o.baseHeight);
   stage.arrays(photoRoofArrays(r));
  }};
+}
+function addPhotoObstacle(stage:Parameters<Setup['build']>[0],o:import('./domain').Obstacle,bottom:number){
+ if(!o.outline){
+  stage.surface(new T.BoxGeometry(o.width,o.height,o.depth),new T.Vector3(o.x,bottom+o.height/2,o.z),o.yaw);
+  return;
+ }
+ const {faces}=roofObstacle(undefined,{...o,bottom,top:bottom+o.height});
+ const mesh=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(faces,3));
+ mesh.computeVertexNormals();stage.surface(mesh);
 }
 // A horizontal receiver at `top`, or vertical occluders from `bottom` to `top`.
 function footprintSurface(points:{x:number;z:number}[],top:number,bottom?:number){
@@ -89,7 +99,7 @@ function siteSetup(m:PhotoView,roofs:RoofDesign[],options:PhotoRenderOptions,nor
      stage.surface(roof,new T.Vector3(r.x,top,r.z),r.yaw);
     }else stage.surface(footprintSurface(outline,top));
    }
-   for(const o of r.obstacles){if(o.kind==='keepout')continue;const w=worldObstacle(o,r),base=w.baseHeight??GROUND;stage.surface(new T.BoxGeometry(w.width,w.height,w.depth),new T.Vector3(w.x,base+w.height/2,w.z),w.yaw);}
+   for(const o of r.obstacles){if(o.kind==='keepout')continue;const w=worldObstacle(o,r);addPhotoObstacle(stage,w,w.baseHeight??GROUND);}
   }
   stage.arrays(arrays);stage.carport(arrays);
  }};

@@ -14,6 +14,7 @@ type Props=TopBarState&{
  onSelectStep:(step:string)=>void;
  /** Result of the last save: success fades by itself, an error stays until closed. */
  saveNotice?:{text:string;error?:boolean;id:number}|null;onDismissSaveNotice?:()=>void;
+ fileName?:string;
  fileInput:RefObject<HTMLInputElement|null>;
  onHome:()=>void;onDeliver?:()=>void;onSave:()=>void;onSettings:()=>void;
  overlayOpen:boolean;onToggleOverlay:()=>void;
@@ -29,6 +30,7 @@ const isMac=typeof navigator!=='undefined'&&/Mac|iPhone|iPad|iPod/i.test(navigat
 export function TopBar(p:Props){
  const {importing,saving,running,imageOpen,stress}=p;
  const account=useAccount();
+ const saveTooltip=saving?tx('保存中…'):`${tx('保存项目')} · ${isMac?'⌘S':'Ctrl+S'}${p.fileName?` · ${p.fileName}`:''}`;
  const steps:[string,string,string][]=[['roof',tx('区域'),'region-draw'],['layout',tx('布置'),'module'],['report',tx('报告'),'file']];
  return <nav inert={p.imageOpen} className="icon-rail topbar" aria-label={tx('工作阶段')}>
   <div className="rail-brand qlayo-rail-brand">
@@ -46,7 +48,7 @@ export function TopBar(p:Props){
   <div className="rail-group rail-bottom top-actions">
    {!p.viewOnly&&<button type="button" className={`rail-btn rail-tab rail-utility icon-button${p.overlayOpen?' active':''}`} aria-label={tx('叠加底图')} title={tx('叠加底图')} aria-expanded={p.overlayOpen} disabled={running||imageOpen} onClick={p.onToggleOverlay}><Icon name="underlay-plan"/><small>{tx('底图')}</small></button>}
    {!p.viewOnly&&<div className="rail-save-wrap rail-save-action">
-    <button className={`rail-btn rail-tab rail-utility icon-button${p.saveNotice?.error?' is-error':''}`} disabled={saving||importing} aria-label={saving?tx('保存中…'):tx('保存项目')} aria-busy={saving} data-tooltip={saving?tx('保存中…'):`${tx('保存项目')} · ${isMac?'⌘S':'Ctrl+S'}`} onClick={p.onSave}>
+    <button className={`rail-btn rail-tab rail-utility icon-button${p.saveNotice?.error?' is-error':''}`} disabled={saving||importing} aria-label={saving?tx('保存中…'):tx('保存项目')} aria-busy={saving} data-tooltip={saveTooltip} onClick={p.onSave}>
      <Icon name="save"/><small>{tx('保存')}</small>
     </button>
     {p.saveNotice&&<p key={p.saveNotice.id} className={`save-notice${p.saveNotice.error?' is-error':''}`} role={p.saveNotice.error?'alert':'status'}><Icon name={p.saveNotice.error?'alert':'check'}/><span>{p.saveNotice.text}</span>{p.saveNotice.error&&<button className="icon-button" aria-label={tx('关闭')} title={tx('关闭')} onClick={p.onDismissSaveNotice}><Icon name="close"/></button>}</p>}

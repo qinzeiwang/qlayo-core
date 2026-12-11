@@ -1,6 +1,8 @@
 import {describe,expect,it} from 'vitest';
 import {corners,type SceneSite} from './domain';
 import {roofHeight} from './pitched-roof';
+import {createPanelOcclusion} from './panel-occlusion';
+import {insidePolygon} from './polygon';
 import {contactSolid,roofContact,roofKeepout,roofObstacle,trimHostEdges,trimHostTop} from './roof-contact-geometry';
 
 const roof:SceneSite={id:'roof',name:'屋面',x:0,z:0,yaw:0,width:48,depth:24,flatHeight:12,wallHeight:1.2};
@@ -41,6 +43,38 @@ describe('3D roof contact geometry',()=>{
   expect(solid.x).toBeCloseTo(22);
   expect(solid.z).toBeCloseTo(10);
   expect(vertices(roofObstacle(roofContact(site),solid).faces).some(([x,y])=>Math.abs(x-24)<1e-7&&y<9.7-1e-6)).toBe(false);
+ });
+
+ it('recesses an annex deck 0.3 m below its coping without a line across the outside wall',()=>{
+  const annex={...corner,topLayout:{enabled:false,tilt:10,edge:.5}};
+  const solid=contactSolid(annex,roof),contact=roofContact(roof);
+  const {faces,edges}=roofObstacle(contact,solid);
+  expect(Math.max(...vertices(faces).map(([,y])=>y))).toBeCloseTo(solid.top+.3);
+  const deck=vertices(faces).filter(([,y])=>y===solid.top);
+  expect(deck.length).toBeGreaterThan(0);
+  expect(Math.max(...deck.map(([x])=>x))).toBeCloseTo(23.8);
+  expect(vertices(edges).some(([x,y,z])=>y===solid.top&&(x===24||z===12))).toBe(false);
+
+  const noWall=contactSolid({...annex,topLayout:{...annex.topLayout,parapetHeight:0}},roof);
+  expect(Math.max(...vertices(roofObstacle(contact,noWall).faces).map(([,y])=>y))).toBeCloseTo(solid.top);
+ });
+
+
+ it('keeps the missing corner of a concave annex clear in the deck, shadow and host edges',()=>{
+  const outline=[{x:-2,z:-2},{x:2,z:-2},{x:2,z:0},{x:0,z:0},{x:0,z:2},{x:-2,z:2}];
+  const annex={...corner,x:0,z:0,outline,topLayout:{enabled:true,tilt:0,edge:.2}};
+  const solid=contactSolid(annex,roof),boundary=corners(roof);
+  const {faces}=roofObstacle(undefined,solid);
+  const deck=vertices(faces);
+  for(let i=0;i<deck.length;i+=3){
+   const face=deck.slice(i,i+3);
+   expect(insidePolygon({x:face.reduce((v,p)=>v+p[0]/3,0),z:face.reduce((v,p)=>v+p[2]/3,0)},outline)).toBe(true);
+  }
+  const shadow=createPanelOcclusion(roof,[annex],0,0,[{x:0,y:1,z:0}])
+   .planeRegions({sx:0,sz:0,h:8.6},boundary);
+  expect(shadow.some(zone=>insidePolygon({x:-1,z:1},zone.points))).toBe(true);
+  expect(shadow.some(zone=>insidePolygon({x:1,z:1},zone.points))).toBe(false);
+  expect(trimHostEdges([-3,9,1,3,9,1],[solid])).toEqual([-3,9,1,-2,9,1,0,9,1,3,9,1]);
  });
 
  it('clips a flat keep-out zone to the same inner edge for fill and lines',()=>{

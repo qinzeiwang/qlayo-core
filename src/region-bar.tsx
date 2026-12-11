@@ -8,7 +8,7 @@ import type {RegionForm} from './region-form';
 type RoofShapeTarget='flat'|'gable'|'single';
 type Props={
  locked?:boolean;
- layoutAction?:{run:()=>void;disabled:boolean;stale?:boolean;runAll?:()=>void;allDisabled:boolean};
+ layoutAction?:{run:()=>void;disabled:boolean;busy?:boolean;stale?:boolean;runAll?:()=>void;allDisabled:boolean};
  roofs:RoofDesign[];active:RoofDesign;hasSelection:boolean;panel:string;creating:boolean;
  importing:boolean;running:boolean;canReshape:boolean;canUndoDelete:boolean;
  onCollapse:()=>void;onAdd:()=>void;onCancelCreate:()=>void;onCreateRegion:(form:RegionForm)=>void;
@@ -19,6 +19,7 @@ type Props={
 };
 function regionIcon(r:RoofDesign){
  if(r.shadingOnly)return 'obstacle-building';
+ if(r.carport?.canopy)return 'solar-canopy';
  if(r.carport)return r.carport.double?'double-carport':'single-carport';
  if(r.pitch?.kind==='gable'&&r.pitch.spans)return 'multi-gable-roof';
  return `${r.pitch?.kind??'flat'}-roof`;
@@ -110,7 +111,7 @@ export function RegionBar(p:Props){
 
   {p.panel==='layout'&&<div className="context-layout-actions">
    {p.layoutAction?.runAll&&<button type="button" className="icon-button" title={tx('布置全部屋面')} aria-label={tx('布置全部屋面')} disabled={p.layoutAction.allDisabled} onClick={p.layoutAction.runAll}><Icon name="layout-all"/></button>}
-   <button type="button" className="context-primary-action" disabled={!p.layoutAction||p.layoutAction.disabled} onClick={p.layoutAction?.run}>{p.layoutAction?.stale?tx('更新布置'):tx('布置')}</button>
+   <button type="button" className="context-primary-action" aria-busy={p.layoutAction?.busy} disabled={!p.layoutAction||p.layoutAction.disabled} onClick={p.layoutAction?.run}>{p.layoutAction?.busy?tx('布置中…'):p.layoutAction?.stale?tx('更新布置'):tx('布置')}</button>
   </div>}
   {p.panel==='roof'&&<>
    {!p.hasSelection&&p.canUndoDelete&&<details ref={menuRef} className="region-menu region-more">

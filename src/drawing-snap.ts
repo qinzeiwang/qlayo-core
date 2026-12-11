@@ -6,7 +6,7 @@ const edgeRadius=6;
 const guideRadius=8;
 type Snap={point:Point;kind:'vertex'|'edge'|'axis'};
 export type SnapGuide={from:Point;to:Point;axis:'horizontal'|'vertical'};
-export type PolygonSnap={point:Point;guides:SnapGuide[]};
+export type PolygonSnap={point:Point;guides:SnapGuide[];target?:boolean};
 type Segment=[Point,Point];
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.z-b.z);
 const dot=(a:Point,b:Point)=>a.x*b.x+a.z*b.z;
@@ -123,6 +123,42 @@ export function snapPolygonPoint(
  if(uMatch)guides.push({from:uMatch,to:snapped,axis:'vertical'});
  if(vMatch)guides.push({from:vMatch,to:snapped,axis:'horizontal'});
  return {point:snapped,guides};
+}
+
+/**
+ * Preserve an active alignment when a nearby outline crosses it. Only fall
+ * back to the alignment by itself when there is no local intersection.
+ */
+export function snapAlignedOutline(raw:Point,alignment:PolygonSnap|undefined,outlines:Point[][],unit:number,angleRad=0):PolygonSnap|undefined{
+ const target=snapDrawingPoint(raw,outlines,unit);
+ if(!target)return alignment;
+ if(!alignment?.guides.length)return {point:target.point,guides:[],target:true};
+
+ const {u,v}=rotatedBasis(angleRad);
+ const normal=(guide:SnapGuide)=>guide.axis==='vertical'?u:v;
+ const matching=(point:Point)=>alignment.guides.filter(guide=>Math.abs(dot(subtract(point,guide.to),normal(guide)))<1e-7);
+ let best:PolygonSnap|undefined;
+ let nearest=Infinity;
+ const consider=(point:Point)=>{
+  const gap=distance(raw,point);
+  if(gap>guideRadius*unit)return;
+  const guides=matching(point).map(guide=>({...guide,to:point}));
+  if(guides.length&&(!best||guides.length>best.guides.length||guides.length===best.guides.length&&gap<nearest)){
+   best={point,guides,target:true};nearest=gap;
+  }
+ };
+ consider(target.point);
+ for(const outline of outlines)for(const segment of segments(outline)){
+  if(distance(raw,projection(raw,segment))>edgeRadius*unit)continue;
+  const [a,b]=segment,edge=subtract(b,a);
+  for(const guide of alignment.guides){
+   const axis=normal(guide),den=dot(edge,axis);
+   if(Math.abs(den)<1e-9)continue;
+   const t=dot(subtract(guide.to,a),axis)/den;
+   if(t>=0&&t<=1)consider(add(a,scale(edge,t)));
+  }
+ }
+ return best??alignment;
 }
 
 /** Adjust a moving edge along its normal so it stays parallel to its starting edge. */

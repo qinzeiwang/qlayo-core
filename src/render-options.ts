@@ -21,7 +21,9 @@ export type PerformanceReport = {
   passed: boolean;
 };
 export type RenderQuality = 'simple' | 'standard' | 'fine';
+export type PlanFill = 'translucent' | 'opaque';
 export type VisualOptions = {
+  planFill?:PlanFill;
   arrayDimensions?:boolean;
   sunSettings?: import("./sun-position").SunSettings;
   sunPreviewTime?:string|null;

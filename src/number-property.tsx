@@ -1,5 +1,6 @@
 import {Icon} from './workbench-ui';
 import {NumericInput} from './numeric-input';
+import {DecimalInput} from './angle-input';
 
 type Props={
  label:string;
@@ -13,14 +14,15 @@ type Props={
  max?:number;
  disabled?:boolean;
  hint?:string;
+ commitOnBlur?:boolean;
 };
 
 /** Unified 34px single-column inspector numeric row: icon | spacer | right-aligned number | unit. */
-export function NumberProperty({label,textLabel,icon,unit='m',value,onChange,step='0.1',min=0,max,disabled=false,hint}:Props){
+export function NumberProperty({label,textLabel,icon,unit='m',value,onChange,step='0.1',min=0,max,disabled=false,hint,commitOnBlur=false}:Props){
  return <div className="property-row" title={hint||label}>
   <Icon name={icon}/>
   <span className="property-spacer">{textLabel}</span>
-  <NumericInput
+  {commitOnBlur?<DecimalInput label={label} min={min} max={max} live={false} disabled={disabled} value={value} onCommit={onChange}/>:<NumericInput
    aria-label={label}
    min={min}
    max={max}
@@ -32,7 +34,7 @@ export function NumberProperty({label,textLabel,icon,unit='m',value,onChange,ste
     if(Number.isFinite(n)&&n>=min&&(max===undefined||n<=max))onChange(n);
    }}
    onKeyDown={event=>{if(event.key==='ArrowUp'||event.key==='ArrowDown')event.preventDefault();}}
-  />
+  />}
   <small>{unit}</small>
  </div>;
 }

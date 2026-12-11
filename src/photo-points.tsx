@@ -5,6 +5,7 @@ import type {ImageOverlay} from './image-overlays';
 import {corners,geometry} from './domain';
 import {roofHeight} from './pitched-roof';
 import {carportColumnX} from './carport-frame';
+import {canopyPostAnchors} from './canopy-frame';
 import {roofRect,toLocal,toWorld,worldArray,type RoofDesign} from './roof-project';
 import {GROUND,projectSegment,sitePosition,type PointSolve} from './photo-solve';
 import type {PhotoPoint,PhotoView,SitePoint} from './photo-match';
@@ -18,13 +19,17 @@ export type SnapTarget={x:number;z:number;top:number;kind:'roof'|'panel'|'post';
 type V=number[];
 /** Carport panel fields: four corners at the real panel height, and the posts under them. Shared by snapping and the photo wireframe. */
 function carportParts(r:RoofDesign){
- return r.arrays.map(a=>worldArray(a,r)).filter(a=>a.mounting==='carport'&&a.surface).map(a=>{
+ const arrays=r.arrays.map(a=>worldArray(a,r));
+ const fields=arrays.filter(a=>a.mounting&&a.surface).map(a=>{
   const g=geometry(a),s=a.surface!,at=(x:number,z:number)=>toWorld({x,z},{x:a.x,z:a.z,yaw:g.yaw});
   const field=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>{const x=i*g.width/2,z=j*g.depth/2;return {...at(x,z),top:s.height+.045+s.sx*x+s.sz*z-GROUND};});
+  if(a.mounting==='canopy')return {field,posts:[]};
   const n=Math.max(1,Math.ceil(g.depth/5)),span=Math.max(0,g.depth-.5),px=carportColumnX(g.width,s.sx,a.carportFrame);
   const posts=Array.from({length:n+1},(_,i)=>({...at(px,-span/2+span*i/n),top:s.height+s.sx*px-.2-GROUND}));
   return {field,posts};
  });
+ if(r.carport?.canopy)fields.push({field:[],posts:canopyPostAnchors(arrays)});
+ return fields;
 }
 /** Ridge ends of a gable roof, in roof-local metres. */
 const ridgeEnds=(r:RoofDesign)=>r.pitch?.kind==='gable'&&!r.roof.outline?(r.pitch.axis==='x'?[{x:0,z:-r.roof.depth/2},{x:0,z:r.roof.depth/2}]:[{x:-r.roof.width/2,z:0},{x:r.roof.width/2,z:0}]):[];

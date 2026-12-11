@@ -1,15 +1,15 @@
 import {clipRoof} from './shadow-zones';
+import {blankDrawing} from './base-image';
 import {sceneReady} from './scene-ready';
-import {insidePolygon,segmentDistance} from './polygon';
+import {footprintCenter,insidePolygon,segmentDistance} from './polygon';
 import {FootprintGeometry,footprintLines} from './footprint-mesh';
 import {arrayLocationDimensions} from './array-dimensions';
-import { CarportSupports } from './carport-supports';
+import { CanopyWalkwayPlan,CarportSupports } from './carport-supports';
 import {gableRidgeLine,pitchSegments,carportColumnEdge} from './roof-direction';
 import {gablePlanLines,gableSpanHighlightPositions} from './gable-geometry';
 import {canvasColours,useColourBlind} from './colour-vision';
 import {fitOrbitView,fitPlanImage} from './viewport-fit';
 import {layoutMarkerBadge,type LayoutMarker} from './layout-direction';
-import { PitchedMesh } from './pitched-mesh';
 import { Canvas, flushSync, useThree, useFrame } from "@react-three/fiber";
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -78,8 +78,8 @@ function tagMetrics(ctx:CanvasRenderingContext2D,capacity:string){
  const capacityWidth=capacity?Math.ceil(ctx.measureText(capacity).width/2+10):0;
  return {numberWidth,capacityWidth,width:numberWidth+(capacityWidth?4+capacityWidth:0)};
 }
-function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft}:{
- number:string;carport:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;
+function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft,overPanels=false}:{
+ number:string;carport:boolean;capacity:string;position:[number,number,number];unit:number;selected:boolean;badgeOnLeft:boolean;overPanels?:boolean;
 }){
  const {texture,width}=useMemo(()=>{
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d')!;
@@ -87,7 +87,9 @@ function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft}:{
   canvas.width=width*2;canvas.height=PLAN_TAG_HEIGHT*2;
   const numberCenter=numberWidth+(badgeOnLeft&&capacity?(capacityWidth+4)*2:0);
   ctx.strokeStyle=selected?'#7d8791':'#8c959eaa';ctx.lineWidth=1.6;
-  ctx.beginPath();ctx.arc(numberCenter,canvas.height/2,PLAN_TAG_HEIGHT-1.5,0,Math.PI*2);ctx.stroke();
+  ctx.beginPath();ctx.arc(numberCenter,canvas.height/2,PLAN_TAG_HEIGHT-1.5,0,Math.PI*2);
+  if(overPanels){ctx.fillStyle='#f8fafbe8';ctx.fill();}
+  ctx.stroke();
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=planNumberFont(carport);
   ctx.fillStyle=selected?'#33383d':'#5c6670';ctx.fillText(number,numberCenter,canvas.height/2+1,numberWidth*2-10);
   if(capacity){
@@ -98,7 +100,7 @@ function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft}:{
   }
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   return {texture,width};
- },[number,carport,capacity,selected,badgeOnLeft]);
+ },[number,carport,capacity,selected,badgeOnLeft,overPanels]);
  useEffect(()=>()=>texture.dispose(),[texture]);
  return <sprite position={position} scale={[unit*width,unit*PLAN_TAG_HEIGHT,1]} renderOrder={11000}><spriteMaterial map={texture} toneMapped={false} transparent depthTest={false} depthWrite={false}/></sprite>;
 }
@@ -294,6 +296,16 @@ function WinterCheckOutline({points}:{points:Float32Array}) {
   <lineDashedMaterial color="#987440" dashSize={0.55} gapSize={0.32} depthWrite={false} toneMapped={false}/>
  </lineSegments>;
 }
+function LimitOutline({outline,unit,selected}:{outline:{x:number;z:number}[];unit:number;selected:boolean}){
+ const line=useRef<THREE.LineLoop>(null);
+ const positions=useMemo(()=>new Float32Array([...outline,outline[0]].flatMap(p=>[p.x,.6,p.z])),[outline]);
+ useLayoutEffect(()=>{line.current?.geometry.computeBoundingSphere();line.current?.computeLineDistances();},[positions]);
+ return <lineLoop ref={line} renderOrder={10900}>
+  <bufferGeometry><bufferAttribute attach="attributes-position" args={[positions,3]}/></bufferGeometry>
+  <lineDashedMaterial color={selected?'#375474':'#5e718b'} transparent opacity={selected?1:.72}
+   dashSize={unit*6} gapSize={unit*3} depthTest={false} depthWrite={false} toneMapped={false}/>
+ </lineLoop>;
+}
 function ShadowPolygon({ points, elevation=0,overlay=false }: { overlay?:boolean;elevation?:number; points: { x: number; z: number }[] }) {
   const vertices = useMemo(() => {
     const coords: number[] = [];
@@ -415,6 +427,7 @@ function Scene(input: ViewProps) {
   const hasRaster=!!(base?.frame&&base.metersPerPixel&&!base.blank);
   const showRaster=hasRaster&&(clean?clean.includeBase:base?.visible!==false&&base?.opacity!==0);
   const showPlanBase=clean?(showRaster||clean.includeBase&&!!props.imageOverlays?.some(item=>item.visible&&item.opacity>0)):!!base&&!base.blank;
+  const opaquePlan=props.visual?.planFill==='opaque';
   useEffect(()=>{
     input.onCaptureReady?.(options=>{
       if(latest.current.mode==='3d'&&!sceneReady(scene))throw new Error(tx('三维材质正在加载，请稍后再导出'));
@@ -532,9 +545,9 @@ function Scene(input: ViewProps) {
       c.position.set(v.x, 400, v.z);
       c.up.set(-sin, 0, -cos);
       latest.current.onScale?.(v.span/height);
-      const base=latest.current.baseImage;
-      if(base?.frame&&base.metersPerPixel){
-        const f=base.frame,k=base.metersPerPixel;
+      const base=latest.current.baseImage??blankDrawing();
+      if(base.metersPerPixel){
+        const f=base.frame??{x:0,y:0,width:base.width,height:base.height},k=base.metersPerPixel;
         const next={x:(v.x+c.left)/k+f.x+f.width/2,y:(v.z-c.top)/k+f.y+f.height/2,width:(c.right-c.left)/k,height:v.span/k};
         latest.current.onDrawingView?.({...next,viewportHeight:height});
         const hw=span*aspect/2,hh=span/2;
@@ -769,7 +782,16 @@ function Scene(input: ViewProps) {
             }
             const marked=current.showPitchMarker&&current.sites?.find(r=>r.id===current.selectedSiteId&&(r.markerPitch||r.pitch?.kind==='single'));
             if(marked&&(marked.markerPitch||marked.pitch)){const p=local(marked);if(pitchSegments(marked.width,marked.depth,(marked.markerPitch??marked.pitch)!).some(([x,z,bx,bz])=>{const dx=bx-x,dz=bz-z,t=Math.max(0,Math.min(1,((p.x-x)*dx+(p.z-z)*dz)/(dx*dx+dz*dz)));return Math.hypot(p.x-x-t*dx,p.z-z-t*dz)<tol;}))return '@p/'+marked.id;}
-            const o=[...(current.obstacles??[])].reverse().find(o=>{const p=local(o);return Math.abs(p.x)<=o.width/2&&Math.abs(p.z)<=o.depth/2;});if(o)return '@o/'+o.id;
+            const o=[...(current.obstacles??[])].reverse().find(o=>{const p=local(o);return o.outline?insidePolygon(p,o.outline):Math.abs(p.x)<=o.width/2&&Math.abs(p.z)<=o.depth/2;});if(o)return '@o/'+o.id;
+            for(const site of current.sites??[]){
+              const p=local(site);
+              const range=site.layoutAreas?.find(range=>range.outline.some((a,i)=>segmentDistance(p,a,range.outline[(i+1)%range.outline.length])<tol*.7));
+              if(range)return `@l/${site.id}/${range.index}`;
+            }
+            for(const site of current.sites??[]){
+              const zone=site.canopyZones?.find(zone=>insidePolygon(local(site),zone.outline));
+              if(zone)return `@c/${site.id}/${zone.id}`;
+            }
             const site=current.sites?.find(r=>{const p=local(r);if(r.outline)return r.outline.some((a,i)=>segmentDistance(p,a,r.outline![(i+1)%r.outline!.length])<tol);return Math.abs(p.x)<=r.width/2+tol&&Math.abs(p.z)<=r.depth/2+tol&&(Math.abs(Math.abs(p.x)-r.width/2)<tol||Math.abs(Math.abs(p.z)-r.depth/2)<tol);});if(site)return '@s/'+site.id;
           }
         }
@@ -799,7 +821,8 @@ function Scene(input: ViewProps) {
       box:{update:r=>latest.current.onBoxSelect?.update(r),finish:(a,b,add)=>latest.current.onBoxSelect?.finish(a,b,add)},
       edit:id=>latest.current.onEditObject?.(id),
       measure:{active:()=>!!latest.current.measureTool&&latest.current.mode==='top',down:(p,s)=>measureControl.current?.down(p,s),move:(p,s)=>measureControl.current?.move(p,s),finish:()=>measureControl.current?.finish()},
-      context:(id,x,y)=>latest.current.onObjectMenu?.(id,x,y),
+      context:(id,x,y,point)=>latest.current.onObjectMenu?.(id,x,y,point),
+      pointer:point=>latest.current.onCanvasPointer?.(point),
       move: (id, x, z) => latest.current.onMove(id, x, z),
       pan: (x, z) => {
         if (benchmark.current) return;
@@ -833,18 +856,37 @@ function Scene(input: ViewProps) {
           <ambientLight intensity={1.4} />
           <directionalLight position={[-10, 25, -15]} intensity={2} />
           {props.mode==='top'&&!stress&&props.showGrid!==false&&<PlanGrid center={{x:props.focus?.x??0,z:props.focus?.z??0}}/>}
-          {!drawing&&sites.filter(r=>!r.carport||props.mode==='top'&&!clean).map(r=>r.pitch&&props.mode!=="top"?<group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><PitchedMesh site={r} maquette/></group>:<group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&!showPlanBase&&<mesh position={[0.35,-0.25,0.55]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color="#d6dbe2" depthWrite={false} toneMapped={false}/></mesh>}<mesh position={[0,props.mode==='top'?-.15:(r.flatHeight??3.5)/2-3.5,0]}><FootprintGeometry roof={r} height={props.mode==='top'?.3:(r.flatHeight??3.5)}/><meshBasicMaterial color={props.mode==='top'?(r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof):(r.shadingOnly?canvasStyle.maquetteShadingRoof:'#e8ecf1')} toneMapped={false}/></mesh></group>)}
+          {!drawing&&sites.filter(r=>!clean||!r.carport).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>
+            {opaquePlan?<>
+              {!showPlanBase&&<mesh position={[0.35,-0.25,0.55]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color="#d6dbe2" depthWrite={false} toneMapped={false}/></mesh>}
+              <mesh position={[0,.035,0]}><FootprintGeometry roof={r}/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof} toneMapped={false}/></mesh>
+            </>:<mesh position={[0,.035,0]}>
+              <FootprintGeometry roof={r}/>
+              <meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:canvasStyle.planRoof} transparent opacity={r.shadingOnly?.32:.24} depthWrite={false} toneMapped={false}/>
+            </mesh>}
+          </group>)}
         </>
       )}
-      {!stress&&props.mode==='top'&&sites.filter(r=>r.id===props.selectedSiteId&&r.layoutArea?.length).map(r=><group key={`layout-area-${r.id}`} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><lineLoop renderOrder={10900}><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array(r.layoutArea!.flatMap(p=>[p.x,.6,p.z])),3]}/></bufferGeometry><lineBasicMaterial color="#77968b" transparent opacity={.6} depthTest={false} depthWrite={false} toneMapped={false}/></lineLoop></group>)}
+      {!stress&&!clean&&props.mode==='top'&&sites.map(site=>site.layoutAreas?.map(area=><group key={`layout-area-${site.id}/${area.index}`} position={[site.x,0,site.z]} rotation={[0,site.yaw,0]}>
+        <LimitOutline outline={area.outline} selected={area.selected} unit={planView.span/Math.max(1,size.height)}/>
+      </group>))}
+      {!stress&&!clean&&props.mode==='top'&&sites.map(site=>site.canopyZones?.map(zone=>{
+       const center=zone.selected?footprintCenter({...site,outline:zone.outline}):undefined;
+       return <group key={`canopy-zone-${site.id}/${zone.id}`} position={[site.x,0,site.z]} rotation={[0,site.yaw,0]}>
+        <lineLoop renderOrder={10901}><bufferGeometry><bufferAttribute attach="attributes-position" args={[new Float32Array(zone.outline.flatMap(p=>[p.x,.6,p.z])),3]}/></bufferGeometry>
+          <lineBasicMaterial color={zone.selected?'#197f89':'#4d969b'} transparent opacity={zone.selected?1:.68} depthTest={false} depthWrite={false} toneMapped={false}/>
+        </lineLoop>
+        {center&&<SiteTag position={[center.x,.65,center.z]} number={String(zone.number)} carport capacity="" selected badgeOnLeft={false} overPanels unit={planView.span/Math.max(1,size.height)}/>}
+       </group>;
+      }))}
       {!stress&&props.mode==='top'&&props.visual?.arrayDimensions&&(()=>{const a=props.arrays.find(a=>a.id===props.selectedId),site=sites.find(r=>a?.id.startsWith(r.id+'/'));return a&&site?<ArrayLocationDimensions array={a} site={site} unit={view.current.span/size.height} viewRotation={effectiveRotation}/>:null;})()}
       {!stress&&props.mode==='top'&&<>{sites.filter(r=>r.id===props.selectedSiteId||props.pickedSiteIds?.includes(r.id)).map(r=><group key={'selected'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><Band points={footprintLines(r,.12)} width={view.current.span/size.height*5} color="#ffffff" order={11000}/><Band points={footprintLines(r,.13)} width={view.current.span/size.height*2.4} color="#26292e" order={11001}/></group>)}{obstacles.filter(o=>selectedObjSet.has(o.id)).map(o=><group key={'selected'+o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}>
-        <mesh position={[0,.72,0]} rotation={[-Math.PI/2,0,0]} renderOrder={10950}>
-          <planeGeometry args={[o.width,o.depth]}/>
+        {(drawing||clean)&&<mesh position={[0,.72,0]} rotation={[-Math.PI/2,0,0]} renderOrder={10950}>
+          <FootprintGeometry roof={o} plane/>
           <meshBasicMaterial color={canvasStyle.planObjectSelectedFill} transparent opacity={.24} depthTest={false} depthWrite={false} toneMapped={false}/>
-        </mesh>
-        <Band points={outline(o.width,o.depth,.72)} width={view.current.span/size.height*5} color="#ffffff" order={11002}/>
-        <Band points={outline(o.width,o.depth,.73)} width={view.current.span/size.height*2.5} color={canvasStyle.planObjectSelectedEdge} order={11003}/>
+        </mesh>}
+        <Band points={footprintLines(o,.72)} width={view.current.span/size.height*5} color="#ffffff" order={11002}/>
+        <Band points={footprintLines(o,.73)} width={view.current.span/size.height*2.5} color={canvasStyle.planObjectSelectedEdge} order={11003}/>
       </group>)}</>}
       {!stress&&props.mode==='top'&&props.showSiteLabels!==false&&<PlanSiteLabels sites={sites} referenceSites={clean?sites:input.sites??sites} selectedId={props.selectedSiteId} pickedIds={props.pickedSiteIds} view={clean?.planView??planView} fitView={clean?.planView??fittedPlanView(input.focus,roof,size.width/Math.max(1,size.height))} width={size.width} height={size.height} viewRotation={effectiveRotation}/>}
       {!stress && props.mode === "top" && hasRaster && base && <Suspense fallback={null}><BaseImagePlane base={base} view={pdfView} pixels={base.visible!==false&&base.opacity!==0?size.width:0} visible={showRaster} opacity={(clean&&base.opacity===0?1:base.opacity)??1}/></Suspense>}
@@ -853,7 +895,7 @@ function Scene(input: ViewProps) {
       {!stress && !drawing && props.mode==='top' && props.shadowZones?.map(zone => <ShadowPolygon key={zone.id} overlay points={zone.points} elevation={0} />)}
       {showGuides && (
         <>
-          {sites.filter(r=>(!clean||!r.carport)&&(!drawing||r.id!==props.editingSiteId)).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&(drawing||(!clean?props.baseImage:showPlanBase))&&<mesh position={[0,.035,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color={drawing?(r.shadingOnly?canvasStyle.planShadingRoof:'#1478db'):(r.shadingOnly?canvasStyle.planShadingRoof:'#ffffff')} transparent opacity={drawing?(r.shadingOnly?.18:.10):(r.shadingOnly?.78:.65)} depthWrite={false} toneMapped={false}/></mesh>}<Lines points={footprintLines(r,.025)} color={drawing?(r.shadingOnly?canvasStyle.planShadingEdge:'#3b6998'):(r.shadingOnly?canvasStyle.planShadingEdge:'#94a3b8')}/>{r.pitch&&(()=>{
+          {sites.filter(r=>(!clean||!r.carport)&&(!drawing||r.id!==props.editingSiteId)).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&drawing&&<mesh position={[0,.035,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:'#1478db'} transparent opacity={r.shadingOnly?.18:.10} depthWrite={false} toneMapped={false}/></mesh>}<Lines points={footprintLines(r,.025)} color={drawing?(r.shadingOnly?canvasStyle.planShadingEdge:'#3b6998'):(r.shadingOnly?canvasStyle.planShadingEdge:'#94a3b8')}/>{r.pitch&&(()=>{
             const p=r.pitch;
             if(p.kind==='gable'){
               const {ridges,gutters}=gablePlanLines(r,p);
@@ -878,12 +920,12 @@ function Scene(input: ViewProps) {
           const palette=planElementColours[o.topLayout?'annex':'obstacle'];
           return (
           <group key={o.id} position={[o.x, props.mode==="top"?0:o.baseHeight??0, o.z]} rotation={[0, o.yaw, 0]}>
-            <mesh position={[0, props.mode==="top"?.09:o.height / 2, 0]}>
-              <boxGeometry args={[o.width, props.mode==="top"?.16:o.height, o.depth]} />
-              <meshBasicMaterial key={drawing?'drawing':'solid'} color={props.mode==='top'?palette.fill:'#f0f2f5'} transparent={drawing} opacity={drawing?.25:1} depthWrite={!drawing} toneMapped={false}/>
+            <mesh position={[0,.17,0]} rotation={[-Math.PI/2,0,0]}>
+              <FootprintGeometry roof={o} plane/>
+              <meshBasicMaterial color={palette.fill} transparent={drawing||!opaquePlan} opacity={drawing?.25:opaquePlan?1:.38} depthWrite={!drawing&&opaquePlan} toneMapped={false}/>
             </mesh>
             <Lines
-              points={outline(o.width, o.depth, props.mode==="top"?.18:o.height + 0.01)}
+              points={footprintLines(o,props.mode==="top"?.18:o.height+.01)}
               color={props.mode==='top'?palette.edge:canvasStyle.planEdge}
             />
           </group>
@@ -895,6 +937,7 @@ function Scene(input: ViewProps) {
       {!stress&&props.mode==='top'&&props.showPitchMarker&&sites.filter(r=>r.id===props.selectedSiteId&&(r.markerPitch||r.pitch?.kind==='single')).map(r=><group key={'pitch-'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{pitchSegments(r.width,r.depth,(r.markerPitch??r.pitch)!).map(([x,z,bx,bz],i)=><group key={i} position={[(x+bx)/2,0,(z+bz)/2]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}><PitchStroke length={Math.hypot(bx-x,bz-z)} unit={view.current.span/size.height} tone={props.directionMarkerColor}/></group>)}</group>)}
       {!stress&&<MeasureLayer control={measureControl} visible={props.mode==='top'&&!clean} tool={props.mode==='top'?props.measureTool??null:null} clear={props.measureClear??0} shapes={measureShapes} onCount={props.onMeasureCount}/>}
       {!detailed&&props.mode!=='top'&&<CarportSupports arrays={renderArrays}/>}
+      {!stress&&props.mode==='top'&&<CanopyWalkwayPlan arrays={renderArrays} faded={drawing}/>}
       {!detailed &&
         renderArrays.map((a) => (
           props.mode==='top'?<TopArray map={topCells} key={a.id} a={a} selected={props.selectedId===a.id} conflict={props.issues.some(i=>i.ids.includes(a.id))} faded={drawing}/>:<ArrayMesh

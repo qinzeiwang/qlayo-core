@@ -1,7 +1,7 @@
 import {createRoofOcclusion} from './array-shadows';
 import {layoutAreaIssues} from './layout-area';
-import {carportBoundary,carportSpan} from './carport';
-import {corners,detect,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} from './domain';
+import {carportBoundary,carportSpan,isSolarCanopy} from './carport';
+import {annexParapetHeight,corners,detect,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} from './domain';
 import {gableParapetPlan} from './gable-parapet';
 import {gableOuterLoop} from './gable-geometry';
 import {insetRoof} from './flat-roof-shell';
@@ -13,15 +13,20 @@ import {geographicYaw,toWorld,type RoofDesign} from './roof-project';
 import {shadowZones,type ShadowZone} from './shadow-zones';
 import type {ShadowRays,SunRay} from './solar';
 import {tx} from './i18n';
+import {CANOPY_GROUND,solarCanopyProfile} from './solar-canopy';
 /** Shadow keep-out zones on one roof, in roof coordinates. Carports have none. */
 export function roofShadowZones(r:RoofDesign,rays:readonly SunRay[],referenceHeight=0):ShadowZone[]{
  return r.carport?[]:r.pitch?pitchedShadowZones(r.roof,r.obstacles,r.pitch,geographicYaw(r),rays,referenceHeight,r.wallHeight):shadowZones(r.roof,r.obstacles,r.wallHeight,geographicYaw(r),rays,referenceHeight);
+}
+export function roofPlacementIssues(r:RoofDesign){
+ const outlines=new Map(r.canopyZones?.map(z=>[z.id,{...r.roof,outline:z.outline}]));
+ return detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait),a=>a.canopyZoneId?outlines.get(a.canopyZoneId):undefined);
 }
 /** Conflicts on the active roof, as listed in the panel status. */
 export function activeRoofIssues(r:RoofDesign,rays:readonly SunRay[],overlapping:RoofDesign[],roofs:readonly RoofDesign[]=[]){
  const model=createRoofOcclusion(r,rays,roofs);
  const shadowIssues=r.arrays.flatMap(a=>model.regions(a).map(zone=>({kind:"shadow" as const,ids:[a.id,zone.id],text:tx('{0} 进入{1}',a.name,zone.name)})));
- return [...layoutAreaIssues(r.arrays,r.layoutOptions),...detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait)),...shadowIssues,...overlapping.map(o=>({kind:"boundary" as const,ids:r.arrays.map(a=>a.id),text:tx('与 {0} 屋面重叠',o.name)}))];
+ return [...layoutAreaIssues(r.arrays,r.layoutOptions),...roofPlacementIssues(r),...shadowIssues,...overlapping.map(o=>({kind:"boundary" as const,ids:r.arrays.map(a=>a.id),text:tx('与 {0} 屋面重叠',o.name)}))];
 }
 /** Shadow zones of all roofs in world coordinates, for the canvas. */
 export function worldShadowZones(roofs:RoofDesign[],rays:readonly SunRay[]){
@@ -31,7 +36,7 @@ export function worldShadowZones(roofs:RoofDesign[],rays:readonly SunRay[]){
 export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNeighbors=true){
  const sources=layoutShadowSources(roofs,includeNeighbors);
  return roofs.flatMap(r=>{
-  const issues=[...layoutAreaIssues(r.arrays,r.layoutOptions),...detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait))];
+  const issues=[...layoutAreaIssues(r.arrays,r.layoutOptions),...roofPlacementIssues(r)];
   if(rays.length){
    const model=createRoofOcclusion(r,rays,sources);
    for(const array of r.arrays)for(const zone of model.regions(array)){
@@ -70,7 +75,7 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
  const samples=new Map<string,Point[][]>();
  const frontHeight=roof.pitch?PITCHED_PANEL_OFFSET:roof.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
  const hasGableParapet=roof.pitch?.kind==='gable'&&roof.wallHeight>0;
- const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable';
+ const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable'||!!roof.canopyZones?.length||roof.obstacles.some(o=>annexParapetHeight(o.topLayout)>0);
  const neighbors=useRoofOcclusion?[]:neighborShadowCasters(roof,roofs,rays);
  const zones=useRoofOcclusion?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
  for(const zone of zones){
@@ -102,6 +107,10 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
 
 function carportShadowHeight(roof:RoofDesign,p:Point){
  const carport=roof.carport!;
+ if(isSolarCanopy(carport)){
+  const profile=solarCanopyProfile(roof.roof,carport,geographicYaw(roof));
+  return CANOPY_GROUND+profile.heightAt(p.x*Math.sin(profile.yaw)+p.z*Math.cos(profile.yaw));
+ }
  const {slope,wing,centerGap}=carportSpan(carport,roof.moduleSpec);
  const across=roof.layoutOptions.portrait?p.x:p.z;
  const offset=carport.double?Math.abs(across)-(wing+centerGap)/2:across*(carport.slopeSign??1);

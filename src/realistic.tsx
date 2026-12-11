@@ -11,6 +11,7 @@ import {DesignGroundMaterial} from './design-ground-material';
 import {FlatRoofShellMesh} from './flat-roof-shell-mesh';
 import {contactSolid,roofContact,type ContactSolid,type RoofContact} from './roof-contact-geometry';
 import {RoofContactMesh} from './roof-contact-mesh';
+import {annexParapets} from './shadow-zones';
 import {flatFoundationGrid,FLAT_PAD_SIZE} from './flat-foundations';
 import { winterSun } from "./solar";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -21,7 +22,7 @@ import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { referenceCells, referenceGlass } from './pv-material';
 import type { RenderQuality } from './render-options';
 import type {PanelFinish,MetalRoofFinish} from './render-material-options';
-import { defaultModule, geometry, initial, type PVArray,type SceneSite } from "./domain";
+import { annexParapetHeight, defaultModule, geometry, initial, type PVArray,type SceneSite } from "./domain";
 import {tx} from './i18n';
 
 // Synthetic material study: no product photograph, remote texture or model required.
@@ -351,12 +352,14 @@ export function RealisticScene({
     if(delivery||stress||!sites)return hosts;
     for(const site of sites){
       const objects=obstacles.filter(object=>object.id.startsWith(site.id+'/')).map(object=>contactSolid(object,site));
-      if(objects.length)hosts.set(site.id,{site,contact:roofContact(site),objects,solids:objects.filter(object=>object.kind!=='keepout')});
+      if(objects.length)hosts.set(site.id,{site,contact:roofContact(site),objects,solids:objects.filter(object=>object.kind!=='keepout').flatMap(object=>[
+        object,...annexParapets(object).map(wall=>({...wall,bottom:object.top,top:object.top+wall.height})),
+      ])});
     }
     return hosts;
   },[sites,obstacles,delivery,stress]);
   const attachedIds=useMemo(()=>new Set([...contacts.values()].flatMap(contact=>contact.objects.map(object=>object.id))),[contacts]);
-  const maxHeight=Math.max(0,...surfaces.map(r=>r.pitch?maxRoofHeight(r,r.pitch)+(r.pitch.kind==='gable'&&!delivery?r.wallHeight:0):(r.flatHeight??3.5)-3.5+r.wallHeight),...obstacles.map(o=>(o.baseHeight??0)+o.height));
+  const maxHeight=Math.max(0,...surfaces.map(r=>r.pitch?maxRoofHeight(r,r.pitch)+(r.pitch.kind==='gable'&&!delivery?r.wallHeight:0):(r.flatHeight??3.5)-3.5+r.wallHeight),...obstacles.map(o=>(o.baseHeight??0)+o.height+annexParapetHeight(o.topLayout)));
   const targetHeight=(maxHeight-3.5)/2;
   lightTarget.position.set(center.x,targetHeight,center.z);
   const data = useMemo(() => instanceData(arrays), [arrays]);
@@ -559,6 +562,10 @@ export function RealisticScene({
       {!stress &&
         obstacles.filter(o=>o.kind!=="keepout"&&!attachedIds.has(o.id)).map((o) => {
           const objSel=!delivery&&!!selectedObjectIds?.includes(o.id);
+          if(annexParapetHeight(o.topLayout)>0){
+            const bottom=o.baseHeight??0;
+            return <RoofContactMesh key={o.id} object={{...o,bottom,top:bottom+o.height}} selected={objSel}/>;
+          }
           return <group key={o.id} position={[o.x, o.baseHeight??0, o.z]} rotation={[0, o.yaw, 0]}>
             <mesh position={[0, o.height / 2, 0]} castShadow receiveShadow userData={{objectId:o.id}}>
               <boxGeometry args={[o.width, o.height, o.depth]} />

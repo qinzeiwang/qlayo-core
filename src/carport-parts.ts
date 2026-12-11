@@ -2,6 +2,7 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {PVArray} from './domain';
 import {carportModel,PURLIN,type FrameProfile} from './carport-frame';
+import {canopyFrame} from './canopy-frame';
 /** Site finishes, matte as built: white powder-coated frames, plates and nuts; hot-dip galvanised purlins and tie rods; mill-finish aluminium channels; black junction boxes; white road paint. */
 export const CARPORT_FINISHES={
  white:{color:'#e4e4df',roughness:.75,metalness:0,envMapIntensity:.35},
@@ -9,6 +10,7 @@ export const CARPORT_FINISHES={
  aluminium:{color:'#bcc0c2',roughness:.6,metalness:.3,envMapIntensity:.35},
  black:{color:'#161819',roughness:.7,metalness:0,envMapIntensity:.5},
  paint:{color:'#e6e6e0',roughness:.9,metalness:0,envMapIntensity:.2},
+ tread:{color:'#c4c9ce',roughness:.53,metalness:.55,envMapIntensity:.48},
 };
 export type CarportFinish=keyof typeof CARPORT_FINISHES;
 /** One kind of carport part: a shared geometry placed by world matrices. */
@@ -50,7 +52,8 @@ const mainChannel=(w:number,h:number):[number,number][]=>{const x=w/2,y=h/2,r=h*
 const cPurlin=(w:number,h:number,t:number,l:number):[number,number][]=>[[w/2,h/2],[-w/2,h/2],[-w/2,-h/2],[w/2,-h/2],[w/2,-h/2+l],[w/2-t,-h/2+l],[w/2-t,-h/2+t],[-w/2+t,-h/2+t],[-w/2+t,h/2-t],[w/2-t,h/2-t],[w/2-t,h/2-l],[w/2,h/2-l]];
 /** Every carport part with its geometry and finish: the one source for the 3D view, photo match and the Blender export. */
 export function carportParts(arrays:PVArray[]):CarportPart[]{
- const m=carportModel(arrays);if(!m.columns.length)return [];
+ const m=carportModel(arrays),canopy=canopyFrame(arrays);
+ if(!m.columns.length&&!canopy.beams.length&&!canopy.rackBeams.length&&!canopy.deck)return [];
  const box=new T.BoxGeometry(1,1,1),part=(name:string,geometry:T.BufferGeometry,finish:CarportFinish,matrices:T.Matrix4[],shadow=true):CarportPart=>({name,geometry,finish,matrices,shadow});
  const parts=[
   ...m.frames.map((f,i)=>part('frame '+(i+1),frameGeometry(f.profile,f.flange),'white',f.matrices)),
@@ -63,12 +66,43 @@ export function carportParts(arrays:PVArray[]):CarportPart[]{
   part('tie rods',new T.CylinderGeometry(1,1,1,6),'galvanised',m.rods,false),
   part('junction boxes',box,'black',m.junctions,false),
   part('parking lines',box,'paint',m.lines,false),
+  part('solar canopy posts',box,'white',canopy.posts),
+  part('solar canopy beams',box,'galvanised',canopy.beams),
+  ...(canopy.rackPosts.length?[part('solar canopy U posts',profileGeometry(uChannel(1,1,.045,0)).rotateX(-Math.PI/2),'galvanised',canopy.rackPosts)]:[]),
+  ...(canopy.rackBeams.length?[part('solar canopy U rails',profileGeometry(uChannel(1,1,.045,0)),'galvanised',canopy.rackBeams)]:[]),
+  ...(canopy.modulePurlins.length?[part('solar canopy module purlins',profileGeometry(uChannel(1,1,.045,0)),'galvanised',canopy.modulePurlins)]:[]),
+  part('solar canopy walkway rails',box,'galvanised',canopy.walkwayRails),
+  part('solar canopy knee braces',box,'galvanised',canopy.braces),
+  part('solar canopy footings',box,'aluminium',canopy.pads),
+  ...(canopy.deck?[part('embossed aluminium walkways',canopy.deck,'tread',[new T.Matrix4()])]:[]),
  ];
  for(const p of parts)if(!p.matrices.length&&p.geometry!==box)p.geometry.dispose();
  return parts.filter(p=>p.matrices.length);
 }
 export const disposeCarportParts=(parts:CarportPart[])=>new Set(parts.map(p=>p.geometry)).forEach(g=>g.dispose());
-export const carportMaterials=()=>Object.fromEntries(Object.entries(CARPORT_FINISHES).map(([k,v])=>[k,new T.MeshStandardMaterial(v)])) as Record<CarportFinish,T.MeshStandardMaterial>;
+function treadTexture(){
+ const size=128,cell=32,pixels=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const dx=x%cell+.5-cell/2,dy=y%cell+.5-cell/2;
+  const sign=(Math.floor(x/cell)+Math.floor(y/cell))%2?1:-1;
+  const u=(dx+sign*dy)/Math.SQRT2,v=(dx-sign*dy)/Math.SQRT2;
+  const raised=Math.max(0,Math.min(1,(1-(u/12)**2-(v/2.8)**2)*4));
+  const i=(y*size+x)*4,p=Math.round(25+raised*200);
+  pixels[i]=pixels[i+1]=pixels[i+2]=p;pixels[i+3]=255;
+ }
+ const texture=new T.DataTexture(pixels,size,size);
+ texture.wrapS=texture.wrapT=T.RepeatWrapping;
+ texture.magFilter=T.LinearFilter;texture.minFilter=T.LinearMipmapLinearFilter;
+ texture.generateMipmaps=true;texture.needsUpdate=true;
+ return texture;
+}
+
+export function carportMaterials(){
+ const materials=Object.fromEntries(Object.entries(CARPORT_FINISHES).map(([k,v])=>[k,new T.MeshStandardMaterial(v)])) as Record<CarportFinish,T.MeshStandardMaterial>;
+ materials.tread.bumpMap=treadTexture();
+ materials.tread.bumpScale=.005;
+ return materials;
+}
 /** Carport parts as plain instanced meshes, for scenes built without React (photo match: no painted lines, the real site may have none). */
 export function carportMeshes(arrays:PVArray[]){
  const materials=carportMaterials();

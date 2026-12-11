@@ -1,5 +1,5 @@
-import type {ReactNode} from 'react';
-import {Icon} from './workbench-ui';
+import {useEffect,useRef,type ReactNode} from 'react';
+import {Icon,ModeSwitch} from './workbench-ui';
 import {DEFAULT_WORKBENCH_ALIGNMENT,layoutAzimuth,normalizeAzimuth,resolvedRoofEdge,roofEdgeAzimuth,tableSpacing,type LayoutOptions} from './auto-layout';
 import {NumberProperty} from './number-property';
 import {AngleInput} from './angle-input';
@@ -19,7 +19,9 @@ type Props={
  onEdge:(value:number)=>void;
  onRidgeEdge:(value:number)=>void;
  onResetEdges?:()=>void;
- onEditArea:()=>void;
+ limitSettings?:ReactNode;
+ extraSettings?:ReactNode;
+ revealExtra?:string;
 };
 
 function Field({icon,label,mode,compact=false,children}:{icon:string;label:string;mode?:ReactNode;compact?:boolean;children:ReactNode}){
@@ -29,18 +31,13 @@ function Field({icon,label,mode,compact=false,children}:{icon:string;label:strin
  </div>;
 }
 
-function ModeSwitch({checked,label,onToggle,offLabel=tx('自动'),onLabel=tx('手动')}:{checked:boolean;label:string;onToggle:()=>void;offLabel?:string;onLabel?:string}){
- return <button type="button" className="layout-mode-switch" role="switch" aria-label={label} aria-checked={checked} onClick={onToggle}>
-  <i aria-hidden="true"/><span>{checked?onLabel:offLabel}</span>
- </button>;
-}
-
-export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,onEditArea}:Props){
+export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,onEdge,onRidgeEdge,onResetEdges,limitSettings,extraSettings,revealExtra}:Props){
+ const more=useRef<HTMLDetailsElement>(null);
+ useEffect(()=>{if(revealExtra&&more.current)more.current.open=true;},[revealExtra]);
  if(options.carport)return null;
  const lightweight=options.module?.kind==='lightweight';
  const rows=options.tableRows??1;
  const centered=(options.alignment??DEFAULT_WORKBENCH_ALIGNMENT)==='center';
- const limited=options.layoutAreaEnabled!==false&&!!options.layoutArea;
  const quickRows=options.pitch?6:4;
  const azimuth=layoutAzimuth(options,roof);
  const manualAzimuth=options.azimuthMode==='manual';
@@ -104,7 +101,7 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
    {options.pitch&&!lightweight&&numeric('rowGap',tx('前后组间距'),'gap-y','m',0,100,.1,options.rowGap??0)}
    {numeric('gap',lightweight?tx('检修通道'):tx('左右间距'),'gap-x','m',0,20,.1,options.gap)}
   </section>
-  <details className="layout-more-settings">
+  <details className="layout-more-settings" ref={more}>
    <summary>{tx('更多布置设置')}</summary>
    {!lightweight&&numeric('tableRows',tx('最大排数'),'layout-connected-rows',tx('排'),1,options.pitch?6:MAX_FLAT_TABLE_ROWS,1,rows)}
    <NumberProperty icon="layout-perimeter" label={tx('屋面四周间距')} textLabel={tx('屋面四周间距')} min={0} max={20} value={edge} onChange={onEdge}/>
@@ -116,10 +113,9 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
     </Field>}
    {!options.pitch&&!lightweight&&<>
     {numeric('frontHeight',tx('组件前沿高度'),'front-height','m',.2,10,.05,options.frontHeight??DEFAULT_FRONT_HEIGHT)}
-    <button type="button" className="layout-limit-action" data-drawing-anchor="layout-limit" onClick={onEditArea}>
-     <Icon name="layout-limit"/><span>{tx('限定布置区域')}</span>{limited&&<Icon name="check"/>}<Icon name="chevron-right"/>
-    </button>
+    {limitSettings}
    </>}
+   {extraSettings}
   </details>
  </fieldset></section>;
 }

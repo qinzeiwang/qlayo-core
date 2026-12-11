@@ -1,29 +1,10 @@
-import {detect,overlaps} from './domain';
-import {layoutAreaIssues} from './layout-area';
-import {geographicYaw,roofRect} from './roof-project';
-import {layoutShadowSources,neighborShadowCasters} from './neighbor-shadows';
-import {createPanelOcclusion} from './panel-occlusion';
-import {layoutShadowRays} from './shadow-check';
-import {createRoofOcclusion} from './array-shadows';
-import {carportBoundary} from './carport';
+import {reportReadiness} from './report-readiness';
+export {reportReadiness} from './report-readiness';
 import {reportStyle} from './theme/report-style';
 import {projectStatistics} from './project-statistics';
-import {needsLayoutUpdate,type Edges} from './layout-state';
+import {type Edges} from './layout-state';
 import type {RoofDesign} from './roof-project';
 export const escapeHtml=(v:unknown)=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=true){
- const sources=layoutShadowSources(roofs,includeNeighborShadows);
- return roofs.filter(r=>{
-  if(r.shadingOnly)return false;
-  if(!r.arrays.length||layoutAreaIssues(r.arrays,r.layoutOptions).length||needsLayoutUpdate(r,edge,sources)||detect(r.arrays,r.obstacles,carportBoundary(r.roof,r.carport,r.layoutOptions.portrait)).length||roofs.some(other=>other.id!==r.id&&overlaps(roofRect(r),roofRect(other))))return true;
-  if(r.layoutOptions.shadowIgnored)return false;
-  const rays=layoutShadowRays(r.layoutOptions);
-  if(r.layoutOptions.shadowWindow)return !rays.length||r.arrays.some(createRoofOcclusion(r,rays,sources).blocked);
-  if(!sources.length)return false;
-  const neighbors=neighborShadowCasters(r,sources);
-  return neighbors.length>0&&r.arrays.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,neighbors).blocked);
- }).map(r=>r.name);
-}
 export type ReportTable=(heads:string[],rows:unknown[][])=>string;
 /** Report content from add-on modules (e.g. energy yield): overview rows, region columns, whole sections and a closing note. */
 export type ReportExtra={overview:unknown[][];regionTitle:string;regionHeads:string[];regionCells:(regionId:string)=>unknown[];sections:(table:ReportTable)=>string;note:string};

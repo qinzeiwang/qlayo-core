@@ -1,5 +1,5 @@
-import {ShapeUtils,Vector2} from 'three';
-import {corners,type Obstacle,type Point,type SceneSite} from './domain';
+import {footprintParts,triangulateLoop as triangles} from './footprint-parts';
+import {annexParapetHeight,annexParapetThickness,corners,type Obstacle,type Point,type SceneSite} from './domain';
 import {flatRoofFootprint,insetRoof} from './flat-roof-shell';
 import {gableOuterLoop,gableSlopeTriangles} from './gable-geometry';
 import {cross,insidePolygon,segmentDistance,signedArea} from './polygon';
@@ -110,13 +110,6 @@ function clip(input:Point[],distance:(p:Point)=>number){
  });
  return output;
 }
-function triangles(loop:Point[],holes:Point[][]=[]){
- const vectors=(points:Point[])=>points.map(p=>new Vector2(p.x,p.z));
- const vertices=[...loop,...holes.flat()];
- return ShapeUtils.triangulateShape(vectors(loop),holes.map(vectors))
-  .map(list=>list.map(i=>vertices[i]));
-}
-
 /** Return the disjoint convex pieces of a polygon left outside a convex mask. */
 function subtract(subject:Point[],mask:Point[]){
  const output:Point[][]=[],sign=Math.sign(signedArea(mask));
@@ -164,43 +157,55 @@ export function roofKeepout(contact:RoofContact,outline:Point[]){
 }
 
 /** Exposed obstacle sides and edges. The host owns the lower part of each contact face. */
-export function roofObstacle(contact:RoofContact,solid:ContactSolid){
- const outline=corners(solid),faces:number[]=[],edges:number[]=[],loops=[contact.outer,...contact.split];
- let exposedTop=[outline];
- for(const {triangle,height} of contact.patches){
-  const covered=clip(triangle,p=>height(p)-solid.top+EPS);
-  if(Math.abs(signedArea(covered))>EPS)exposedTop=exposedTop.flatMap(patch=>subtract(patch,covered));
- }
- for(const patch of exposedTop){
-  const top=signedArea(patch)>0?[...patch].reverse():patch;
-  for(let i=1;i<top.length-1;i++){
-   if(Math.abs(cross(top[0],top[i],top[i+1]))>EPS)faces.push(...pos(top[0],solid.top),...pos(top[i],solid.top),...pos(top[i+1],solid.top));
+export function roofObstacle(contact:RoofContact|undefined,solid:ContactSolid){
+ const faces:number[]=[],edges:number[]=[],loops=contact?[contact.outer,...contact.split]:[];
+ const wall=annexParapetHeight(solid.topLayout),coping=solid.top+wall;
+ const shell=solid.outline?flatRoofFootprint(solid,wall):undefined;
+ const outline=corners(shell?{...solid,outline:shell.outer}:solid);
+ const inner=shell?corners({...solid,outline:shell.inner}):wall>0?insetRoof(outline,annexParapetThickness(solid)).inner:outline;
+ function horizontalSurface(outline:Point[],y:number){
+  let visible=solid.outline?triangles(outline):[outline];
+  for(const {triangle,height} of contact?.patches??[]){
+   const covered=clip(triangle,p=>height(p)-y+EPS);
+   if(Math.abs(signedArea(covered))>EPS)visible=visible.flatMap(patch=>subtract(patch,covered));
+  }
+  for(const patch of visible){
+   const up=signedArea(patch)>0?[...patch].reverse():patch;
+   for(let i=1;i<up.length-1;i++){
+    if(Math.abs(cross(up[0],up[i],up[i+1]))>EPS)faces.push(...pos(up[0],y),...pos(up[i],y),...pos(up[i+1],y));
+   }
   }
  }
- ring(outline,(a,b)=>{
+ horizontalSurface(inner,solid.top);
+ if(wall>0)ring(outline,(a,b,i)=>horizontalSurface([a,b,inner[(i+1)%inner.length],inner[i]],coping));
+
+ function verticalSurface(a:Point,b:Point,bottom:number,top:number){
   const steps=cutSegment(a,b,loops);
   for(let i=1;i<steps.length;i++){
    const start=at(a,b,steps[i-1]),end=at(a,b,steps[i]);
-   const midpoint=at(start,end,.5),height=contact.occupied(midpoint);
-   const low:Height=p=>Math.max(solid.bottom,height?.(p)??solid.bottom);
+   const midpoint=at(start,end,.5),height=contact?.occupied(midpoint);
+   const low:Height=p=>Math.max(bottom,height?.(p)??bottom);
    // Split wherever the sloped surface meets the top or base of the box.
    const crossings:number[]=[];
    const ha=height?.(start),hb=height?.(end);
-   if(ha!==undefined&&hb!==undefined&&Math.abs(hb-ha)>EPS)for(const y of [solid.bottom,solid.top])crossings.push((y-ha)/(hb-ha));
+   if(ha!==undefined&&hb!==undefined&&Math.abs(hb-ha)>EPS)for(const y of [bottom,top])crossings.push((y-ha)/(hb-ha));
    const cuts=unitCuts(crossings);
    for(let j=1;j<cuts.length;j++){
     const p=at(start,end,cuts[j-1]),q=at(start,end,cuts[j]);
-    if(low(at(p,q,.5))>=solid.top-EPS)continue;
-    const pa=pos(p,Math.min(solid.top,low(p))),qa=pos(q,Math.min(solid.top,low(q))),pb=pos(p,solid.top),qb=pos(q,solid.top);
-    if(solid.top-pa[1]>EPS)faces.push(...pa,...pb,...qb);
-    if(solid.top-qa[1]>EPS)faces.push(...pa,...qb,...qa);
+    if(low(at(p,q,.5))>=top-EPS)continue;
+    const pa=pos(p,Math.min(top,low(p))),qa=pos(q,Math.min(top,low(q))),pb=pos(p,top),qb=pos(q,top);
+    if(top-pa[1]>EPS)faces.push(...pa,...pb,...qb);
+    if(top-qa[1]>EPS)faces.push(...pa,...qb,...qa);
     edges.push(...pb,...qb);
-    if(!onLoop(at(p,q,.5),contact.outer))edges.push(...pa,...qa);
+    if(!contact||!onLoop(at(p,q,.5),contact.outer))edges.push(...pa,...qa);
    }
   }
-  const low=Math.max(solid.bottom,contact.occupied(a)?.(a)??solid.bottom);
-  if(low<solid.top-EPS)edges.push(...pos(a,low),...pos(a,solid.top));
- });
+  const low=Math.max(bottom,contact?.occupied(a)?.(a)??bottom);
+  if(low<top-EPS)edges.push(...pos(a,low),...pos(a,top));
+ }
+ // The outside wall continues up to the coping without a seam at deck height.
+ ring(outline,(a,b)=>verticalSurface(a,b,solid.bottom,coping));
+ if(wall>0)ring([...inner].reverse(),(a,b)=>verticalSurface(a,b,solid.top,coping));
  return {faces,edges};
 }
 
@@ -225,9 +230,15 @@ export function trimHostEdges(points:ArrayLike<number>,solids:ContactSolid[],yOf
     lo=Math.max(lo,Math.min(s,t));hi=Math.min(hi,Math.max(s,t));
    }
    if(hi-lo<=EPS)continue;
-   remaining=remaining.flatMap(([s,t])=>hi<=s||lo>=t?[[s,t]]:[
-    ...(lo-s>EPS?[[s,lo] as [number,number]]:[]),...(t-hi>EPS?[[hi,t] as [number,number]]:[]),
-   ]);
+   const footprint=solid.outline?[corners(solid)]:undefined;
+   const cuts=footprint?cutSegment(a,b,footprint):[0,1];
+   for(let j=1;j<cuts.length;j++){
+    const from=Math.max(lo,cuts[j-1]),to=Math.min(hi,cuts[j]);
+    if(to-from<=EPS||footprint&&!insidePolygon(at(a,b,(from+to)/2),footprint[0]))continue;
+    remaining=remaining.flatMap(([s,t])=>to<=s||from>=t?[[s,t]]:[
+     ...(from-s>EPS?[[s,from] as [number,number]]:[]),...(t-to>EPS?[[to,t] as [number,number]]:[]),
+    ]);
+   }
   }
   for(const [s,t] of remaining)output.push(...pos(at(a,b,s),y+dy*s),...pos(at(a,b,t),y+dy*t));
  }
@@ -237,7 +248,7 @@ export function trimHostEdges(points:ArrayLike<number>,solids:ContactSolid[],yOf
 /** The object owns its contact footprint at this height; remove the hidden roof or coping surface. */
 export function trimHostTop(points:ArrayLike<number>,solids:ContactSolid[],yOffset=0){
  const output:number[]=[];
- const masks=solids.map(solid=>({solid,outline:corners(solid)}));
+ const masks=solids.flatMap(solid=>footprintParts(solid).map(outline=>({solid,outline})));
  for(let i=0;i<points.length;i+=9){
   const a={x:points[i],z:points[i+2]},b={x:points[i+3],z:points[i+5]},c={x:points[i+6],z:points[i+8]};
   const side=cross(a,b,c);

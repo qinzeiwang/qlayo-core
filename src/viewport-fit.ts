@@ -1,12 +1,14 @@
 import {corners,fittedPlanView,footprint,geometry,type CameraView,type Obstacle,type PVArray,type Rect,type SceneSite} from './domain';
+import {toWorld} from './roof-project';
 import {maxRoofHeight} from './pitched-roof';
 
 export function fitPlanImage(aspect:number,sites:SceneSite[],obstacles:Obstacle[],arrays:PVArray[],viewRotation=0){
  const laidOutSiteIds=new Set(arrays.map(array=>array.id.split('/')[0]));
- const outlines=[...sites.filter(site=>!site.carport||!laidOutSiteIds.has(site.id)),...obstacles,...arrays.map(footprint)];
+ const outlines=[...sites.filter(site=>!site.carport||site.carport.canopy||!laidOutSiteIds.has(site.id)),...obstacles,...arrays.map(footprint)];
  const rad=viewRotation*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
  let minU=Infinity,minV=Infinity,maxU=-Infinity,maxV=-Infinity;
- for(const rect of outlines)for(const {x,z} of corners(rect)){
+ const canopyPoints=sites.flatMap(site=>site.canopyZones?.flatMap(zone=>zone.outline.map(p=>toWorld(p,site)))??[]);
+ for(const {x,z} of [...outlines.flatMap(corners),...canopyPoints]){
   const u=x*c-z*s,v=x*s+z*c;
   minU=Math.min(minU,u);minV=Math.min(minV,v);maxU=Math.max(maxU,u);maxV=Math.max(maxV,v);
  }
@@ -33,7 +35,7 @@ export function fitOrbitView(view:CameraView,aspect:number,fov:number,sites:Scen
   for(const panel of g.panels){low=Math.min(low,panel.y);high=Math.max(high,panel.y);}
   if(!Number.isFinite(low))continue;
   const rise=(g.l*Math.abs(Math.sin(g.tilt))+g.w*Math.abs(Math.sin(g.roll)))/2+.1;
-  add({...array,width:g.width,depth:g.depth,yaw:g.yaw},array.mounting==='carport'?ground:low-rise,high+rise);
+  add({...array,width:g.width,depth:g.depth,yaw:g.yaw},array.mounting?ground:low-rise,high+rise);
  }
  if(!points.length)return;
  let minX=Infinity,minY=Infinity,minZ=Infinity,maxX=-Infinity,maxY=-Infinity,maxZ=-Infinity;

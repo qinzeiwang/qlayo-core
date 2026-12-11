@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, protocol, session } = require('electron');
 const { randomUUID } = require('node:crypto');
 const { readFile, rename, unlink, writeFile } = require('node:fs/promises');
 const path = require('node:path');
@@ -42,9 +42,12 @@ async function serve(request) {
   }
 }
 
+function fromWorkbench(event) {
+  return event.sender === window?.webContents && event.senderFrame === event.sender.mainFrame && event.senderFrame?.url === home;
+}
+
 async function saveProject(event, { content, suggestedName, token }) {
-  if (event.sender !== window?.webContents || event.senderFrame !== event.sender.mainFrame ||
-      event.senderFrame.url !== home) throw new Error('无法确认保存请求来源。');
+  if (!fromWorkbench(event)) throw new Error('无法确认保存请求来源。');
   if (saving) throw new Error('请先完成当前保存。');
   if (typeof content !== 'string') throw new Error('项目文件内容无效。');
   saving = true;
@@ -67,7 +70,7 @@ async function saveProject(event, { content, suggestedName, token }) {
       await unlink(temporary).catch(() => {});
     }
     saveDestination = destination;
-    return { name: path.basename(destination.file), token: destination.token };
+    return { name: path.basename(destination.file), path: destination.file, token: destination.token };
   } finally {
     saving = false;
   }
@@ -80,6 +83,10 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
   ipcMain.handle('project:save', saveProject);
+  ipcMain.handle('project:copy-path', (event, filePath) => {
+    if (!fromWorkbench(event) || typeof filePath !== 'string' || !path.isAbsolute(filePath)) throw new Error('项目路径无效。');
+    clipboard.writeText(filePath);
+  });
   Menu.setApplicationMenu(null);
   window = new BrowserWindow({
     title: 'Qlayo Core', width: 1440, height: 900, minWidth: 760, minHeight: 600, show: false,

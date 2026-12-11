@@ -28,7 +28,8 @@ export function recalibrateDrawing(project:ProjectDocument,base:BaseImage):Proje
    ...(pitch?.spans?{pitch:{...pitch,spans:rescaleGableSpans(pitch.spans,span,span*ratio)}}:{}),
    roof:{width:roof.roof.width*ratio,depth:roof.roof.depth*ratio,outline:roof.roof.outline?.map(scalePoint)},
    layoutOptions:rescaleLayoutArea(roof.layoutOptions,ratio),
-   obstacles:roof.obstacles.map(object=>({...object,...scalePoint(object),width:object.width*ratio,depth:object.depth*ratio})),
+   ...(roof.canopyZones?.length?{canopyZones:roof.canopyZones.map(zone=>({...zone,outline:zone.outline.map(scalePoint)}))}:{}),
+   obstacles:roof.obstacles.map(object=>({...object,...scalePoint(object),width:object.width*ratio,depth:object.depth*ratio,outline:object.outline?.map(scalePoint)})),
    arrays:[],previous:null,layoutSignature:'',
   };
  });

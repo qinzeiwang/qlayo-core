@@ -10,8 +10,9 @@ import type { BaseImage } from './base-image';
 import {parseModuleCatalog,sameModule,type ModuleCatalogItem} from './module-library';
 import {tx} from './i18n';
 import {readExtras,type ProjectExtras} from './project-extras';
+import {roofCanopyProblem} from './roof-canopy';
 /** A project file: the core fields plus the add-on fields (ProjectExtras), which older files may not have. */
-export type WorkspaceFile={version:3;viewRotation?:number;sunSettings?:SunSettings;imageOverlays?:ImageOverlay[];moduleCatalog?:ModuleCatalogItem[];globalEdge?:number;globalRidgeEdge?:number;name:string;address?:string;hasRegions?:boolean;roofs:RoofDesign[];activeId:string;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage}&Partial<ProjectExtras>;
+export type WorkspaceFile={version:3;viewRotation?:number;annexHeight?:number;sunSettings?:SunSettings;imageOverlays?:ImageOverlay[];moduleCatalog?:ModuleCatalogItem[];globalEdge?:number;globalRidgeEdge?:number;name:string;address?:string;hasRegions?:boolean;roofs:RoofDesign[];activeId:string;solarHour:number;backgroundColor:string;groundColor:string;baseImage?:BaseImage}&Partial<ProjectExtras>;
 export function parseWorkspace(text:string):WorkspaceFile {
  const raw=JSON.parse(text);
  if(raw.version!==3){const p=parseProject(text),r={...newRoof(),northAngle:p.baseImage?.northAngle,roof:p.roof,obstacles:p.obstacles,arrays:p.arrays,moduleSpec:p.module,layoutOptions:p.rules,flatHeight:undefined,wallHeight:p.wallHeight};const b=p.baseImage;
@@ -40,12 +41,17 @@ export function parseWorkspace(text:string):WorkspaceFile {
   if(r.pitch!==undefined&&!validPitch(r.pitch,r.roof))throw new Error(tx('屋面坡度参数无效'));
   if(typeof r.id!=='string'||r.id.includes('/')||typeof r.name!=='string'||![r.x,r.z,r.yaw].every(Number.isFinite)||Math.abs(r.x)>100000||Math.abs(r.z)>100000)throw new Error(tx('屋面坐标无效'));
   validateProject({version:2,name:p.name,roof:r.roof,obstacles:r.obstacles,arrays:r.arrays,module:r.moduleSpec,rules:r.layoutOptions,wallHeight:r.wallHeight,solarHour:p.solarHour,backgroundColor:p.backgroundColor,groundColor:p.groundColor},r.pitch?6:MAX_FLAT_TABLE_ROWS);
+  if(r.canopyZones!==undefined){
+   if(!Array.isArray(r.canopyZones)||r.canopyZones.some(zone=>!zone)||new Set(r.canopyZones.map(zone=>zone.id)).size!==r.canopyZones.length)throw new Error(tx('光伏棚分区参数无效'));
+   for(const zone of r.canopyZones){const problem=roofCanopyProblem(r,zone);if(problem)throw new Error(problem);}
+  }
+  if(r.arrays.some(a=>a.canopyZoneId&&!r.canopyZones?.some(zone=>zone.id===a.canopyZoneId)))throw new Error(tx('光伏棚阵列缺少对应的棚区'));
   if(r.moduleSpec.kind===undefined)r.moduleSpec.kind=r.pitch?'lightweight':'standard';
   r.previous=null;
   if(typeof r.layoutSignature!=='string')r.layoutSignature='';
   if(typeof r.layoutMessage!=='string')r.layoutMessage='';
  }
- p.moduleCatalog=parseModuleCatalog(p.moduleCatalog,p.roofs.map(r=>r.moduleSpec));
+ p.moduleCatalog=parseModuleCatalog(p.moduleCatalog,p.roofs.flatMap(r=>[r.moduleSpec,...(r.canopyZones??[]).flatMap(zone=>zone.module?[zone.module]:[])]));
  for(const r of p.roofs){
   const selected=p.moduleCatalog.find(item=>item.id===r.moduleId&&sameModule(item.spec,r.moduleSpec))||p.moduleCatalog.find(item=>sameModule(item.spec,r.moduleSpec));
   if(!selected)throw new Error(tx('{0} 的组件规格与组件库不一致',r.name));
@@ -61,15 +67,21 @@ export function parseWorkspace(text:string):WorkspaceFile {
  return p;
 }
 export type SaveHandle={name:string;createWritable:()=>Promise<{write:(data:Blob)=>Promise<void>;close:()=>Promise<void>}>};
-export type WorkspaceSaveTarget={handle?:SaveHandle;name?:string;desktopToken?:string};
-type DesktopProjectSave=(content:string,suggestedName:string,token?:string)=>Promise<{name:string;token:string}|null>;
+export type ProjectFileLocation={name?:string;path?:string};
+export type WorkspaceSaveTarget=ProjectFileLocation&{handle?:SaveHandle;desktopToken?:string};
+type DesktopProjectFiles={
+ saveProject:(content:string,suggestedName:string,token?:string)=>Promise<{name:string;path?:string;token:string}|null>;
+ getProjectPath?:(file:File)=>string;
+ copyProjectPath?:(path:string)=>Promise<void>;
+};
+export const desktopProjectFiles=()=>(window as Window&{qlayoDesktop?:DesktopProjectFiles}).qlayoDesktop;
 export async function downloadWorkspace(p:WorkspaceFile,target?:WorkspaceSaveTarget):Promise<string|null>{
  const suggestedName=target?.name??`${p.name.replace(/[\\/:*?"<>|]/g,'_')||tx('光伏方案')}.json`;
- const desktop=(window as Window & {qlayoDesktop?:{saveProject:DesktopProjectSave}}).qlayoDesktop;
+ const desktop=desktopProjectFiles();
  if(desktop){
   const saved=await desktop.saveProject(JSON.stringify(p),suggestedName,target?.desktopToken);
   if(!saved)return null;
-  if(target){target.name=saved.name;target.desktopToken=saved.token;}
+  if(target){target.name=saved.name;target.path=saved.path;target.desktopToken=saved.token;}
   return saved.name;
  }
  const picker=(window as unknown as {showSaveFilePicker?:(options:unknown)=>Promise<SaveHandle>}).showSaveFilePicker;

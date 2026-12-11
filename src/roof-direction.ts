@@ -30,7 +30,7 @@ export function pitchSegments(width:number,depth:number,p:RoofPitch):number[][]{
 }
 
 export function carportPitch(r:import('./roof-project').RoofDesign):RoofPitch|undefined{
- if(!r.carport||r.carport.double)return;
+ if(!r.carport||r.carport.double||r.carport.canopy)return;
  return {kind:'single',axis:r.layoutOptions.portrait?'x':'z',high:r.carport.slopeSign??1,percent:r.carport.percent,eave:r.carport.clearance};
 }
 /** The single carport's column edge: the low edge of its slope, as [x,z,x2,z2] in area coordinates. */

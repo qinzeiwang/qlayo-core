@@ -1,10 +1,11 @@
-import {corners,geometry,type Point,type Params,type Obstacle} from './domain';
-import {convexHull,parapets,type ShadowZone} from './shadow-zones';
+import {geometry,type Point,type Params,type Obstacle} from './domain';
+import {annexParapets,convexHull,parapets,type ShadowZone} from './shadow-zones';
 import type {Footprint} from './polygon';
+import {footprintParts} from './footprint-parts';
 import type {ShadowRays,SunRay} from './solar';
 
 type Vertex=Point&{y:number};
-export type ShadowCaster={id:string;name:string;vertices:Vertex[]};
+export type ShadowCaster={id:string;name:string;vertices:Vertex[];canopyZoneId?:string};
 type Plane={sx:number;sz:number;h:number};
 type Bounds={minX:number;maxX:number;minZ:number;maxZ:number};
 type Projection=Bounds&{id:string;name:string;polygon:()=>Point[]};
@@ -60,14 +61,14 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
  const c=Math.cos(roofYaw),s=Math.sin(roofYaw);
  const rotate=(r:SunRay)=>({x:r.x*c-r.z*s,y:r.y,z:r.x*s+r.z*c});
  const sunlight=rays.filter(r=>r.y>1e-6).map(rotate),envelopes=rays.envelopes?.map(group=>group.map(rotate));
- const localCasters=[...objects.filter(o=>o.kind!=='keepout'),...parapets(roof,wallHeight)].filter(o=>o.height>0).map(o=>{
-  const base=corners(o),bottom=o.baseHeight??0;
-  return {id:o.id,name:o.name,vertices:[...base.map(p=>({...p,y:bottom})),...base.map(p=>({...p,y:bottom+o.height}))]};
+ const localCasters=[...objects.filter(o=>o.kind!=='keepout').flatMap(o=>[o,...annexParapets(o)]),...parapets(roof,wallHeight)].filter(o=>o.height>0).flatMap(o=>{
+  const bottom=o.baseHeight??0;
+  return footprintParts(o).map(base=>({id:o.id,name:o.name,vertices:[...base.map(p=>({...p,y:bottom})),...base.map(p=>({...p,y:bottom+o.height}))]}));
  });
- const casters=[...localCasters,...neighbors];
+ const casters:ShadowCaster[]=[...localCasters,...neighbors];
  const cache=new Map<string,Projection[]>();
- function projections(plane:Plane):Projection[]{
-  const key=[plane.sx,plane.sz,plane.h].map(v=>v.toFixed(9)).join('/'),existing=cache.get(key);if(existing)return existing;
+ function projections(plane:Plane,canopyZoneId?:string):Projection[]{
+  const key=[plane.sx,plane.sz,plane.h].map(v=>v.toFixed(9)).join('/')+`/${canopyZoneId??''}`,existing=cache.get(key);if(existing)return existing;
   const result:Projection[]=[];
   const groups=envelopes?envelopes.map(group=>frontFacingEnvelope(group,plane)):sunlight.map(sun=>[sun]);
   const directions=groups.flatMap(group=>{
@@ -78,6 +79,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
    return shifts.length?[{shifts,extent:bounds(shifts)}]:[];
   });
   for(const caster of casters){
+   if(canopyZoneId&&caster.canopyZoneId===canopyZoneId)continue;
    const vertices=clipCaster(caster.vertices,plane);
    if(!vertices.length)continue;
    for(const {shifts,extent} of directions){
@@ -112,7 +114,7 @@ export function createPanelOcclusion(roof:Footprint,objects:Obstacle[],wallHeigh
   for(let i=0;i<g.panels.length;i++){
    const p=g.panels[i],center={x:a.x+p.x*cy+p.z*sy,y:p.y+lift,z:a.z-p.x*sy+p.z*cy};
    const plane={sx,sz,h:center.y-sx*center.x-sz*center.z},module=convexHull(corners3.map(v=>({x:center.x+v.x,z:center.z+v.z}))),box=bounds(module);
-   for(const projection of projections(plane)){
+   for(const projection of projections(plane,a.canopyZoneId)){
     if(!overlap(box,projection))continue;
     const clipped=clipConvex(projection.polygon(),module);if(!clipped.length)continue;
     if(!collect)return true;

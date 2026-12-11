@@ -1,7 +1,7 @@
 import {expect,it} from 'vitest';
 import {createRoofOcclusion} from './array-shadows';
 import {autoLayout} from './auto-layout';
-import {defaultModule,initial} from './domain';
+import {corners,defaultModule,initial} from './domain';
 import {layoutSignatureFor} from './layout-state';
 import {neighborShadowCasters} from './neighbor-shadows';
 import {createPanelOcclusion} from './panel-occlusion';
@@ -15,6 +15,18 @@ import {sunPosition} from './sun-position';
 const roof={width:12,depth:12};
 const receiver={...newRoof(),id:'south',roof,flatHeight:5,wallHeight:0};
 const north={...receiver,id:'north',z:-12.1};
+
+it('shades from the annex parapet ring and keeps the recessed deck open',()=>{
+ const annex={id:'annex',name:'附属建筑',x:0,z:0,yaw:.35,width:4,depth:4,height:2,topLayout:{enabled:true,tilt:10,edge:0}};
+ const boundary=corners({...roof,x:0,z:0,yaw:0});
+ const plane={sx:0,sz:0,h:2.1};
+ const rays=[{x:0,y:1,z:0}];
+ const regions=createPanelOcclusion(roof,[annex],0,0,rays).planeRegions(plane,boundary);
+ expect(regions).toHaveLength(4);
+ expect(regions.every(region=>!insidePolygon({x:0,z:0},region.points))).toBe(true);
+ const noWall={...annex,topLayout:{...annex.topLayout,parapetHeight:0}};
+ expect(createPanelOcclusion(roof,[noWall],0,0,rays).planeRegions(plane,boundary)).toEqual([]);
+});
 const room={id:'room',name:'机房',x:0,z:5,width:3,depth:2,height:12,yaw:0};
 const sun={latitude:13.6861868107,longitude:100.2883835949,timeZone:'Asia/Bangkok',utcOffset:7,time:'12:20'};
 const panel={...initial,x:0,z:-4.8,rows:1,columns:1,tilt:0,frontHeight:.3};

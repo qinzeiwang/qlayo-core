@@ -1,6 +1,7 @@
 import {corners,footprint,overlaps,type Obstacle,type PVArray,type Point} from './domain';
 import {polygonContains,type Footprint} from './polygon';
 import {hitsShadow,type ShadowZone} from './shadow-zones';
+import {inLayoutAreas} from './layout-area';
 
 function axisBounds(points:Point[],axis:'x'|'z'){
  let min=Infinity,max=-Infinity;
@@ -28,11 +29,11 @@ function centeredOffset(tables:Point[][],obstacles:Point[][],axis:'x'|'z',min:nu
 }
 
 // Move the whole layout together so panel count and all internal clearances stay unchanged.
-export function centerLayout(arrays:PVArray[],roof:Footprint,edge:number,obstacles:Obstacle[],zones:ShadowZone[],area?:Point[],blocked?:(a:PVArray)=>boolean):PVArray[]{
+export function centerLayout(arrays:PVArray[],roof:Footprint,edge:number,obstacles:Obstacle[],zones:ShadowZone[],areas:Point[][]=[],blocked?:(a:PVArray)=>boolean):PVArray[]{
  if(!arrays.length)return arrays;
- const footprints=arrays.map(footprint),tables=footprints.map(corners),blockers=obstacles.map(corners);
+ const footprints=arrays.map(footprint),tables=footprints.map(corners),blockers=obstacles.map(corners),area=areas.flat();
  const offsetFor=(axis:'x'|'z',size:number)=>{
-  const areaBounds=area?axisBounds(area,axis):undefined;
+  const areaBounds=area.length?axisBounds(area,axis):undefined;
   const min=Math.max(-size/2+edge,areaBounds?.min??-Infinity);
   const max=Math.min(size/2-edge,areaBounds?.max??Infinity);
   return centeredOffset(tables,blockers,axis,min,max);
@@ -41,7 +42,7 @@ export function centerLayout(arrays:PVArray[],roof:Footprint,edge:number,obstacl
  const valid=(x:number,z:number)=>footprints.every((rect,i)=>{
   const next={...rect,x:rect.x+x,z:rect.z+z},vertices=corners(next);
   return vertices.every(p=>Math.abs(p.x)<=roof.width/2-edge+1e-7&&Math.abs(p.z)<=roof.depth/2-edge+1e-7)
-   &&(!roof.outline||polygonContains(roof.outline,vertices,edge))&&(!area||polygonContains(area,vertices))
+   &&(!roof.outline||polygonContains(roof.outline,vertices,edge))&&inLayoutAreas(areas,vertices)
    &&!obstacles.some(o=>overlaps(next,o))&&(blocked?!blocked({...arrays[i],x:arrays[i].x+x,z:arrays[i].z+z}):!zones.some(zone=>hitsShadow(next,zone)));
  });
  if(Math.hypot(target.x,target.z)<1e-7)return arrays;
@@ -55,7 +56,7 @@ export function centerLayout(arrays:PVArray[],roof:Footprint,edge:number,obstacl
    if(Math.hypot(dx,dz)<1e-7)return;
    let low=0,high=1;
    if(valid(offset.x+dx,offset.z+dz))low=1;
-   else for(let i=0;i<24;i++){const mid=(low+high)/2;if(valid(offset.x+dx*mid,offset.z+dz*mid))low=mid;else high=mid;}
+  else while((high-low)*Math.hypot(dx,dz)>.001){const mid=(low+high)/2;if(valid(offset.x+dx*mid,offset.z+dz*mid))low=mid;else high=mid;}
    offset={x:offset.x+dx*low,z:offset.z+dz*low};
   };
   approach(target.x,target.z);

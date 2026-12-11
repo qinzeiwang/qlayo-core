@@ -7,7 +7,7 @@ import {tx} from './i18n';
 
 /** Auto-saved projects. Logged in to the Qlayo server: saved on the server (server/projects.mjs), all of the user's projects.
  * Without login (Vite dev): this browser's IndexedDB, small summaries for the home page list and full project text in a second store, newest 8 kept. */
-export type RecentProject={id:string;name:string;address:string;capacity:number;regions:number;updatedAt:number;fileName?:string;planThumbnail?:string};
+export type RecentProject={id:string;name:string;address:string;capacity:number;regions:number;updatedAt:number;fileName?:string;filePath?:string;planThumbnail?:string};
 export const recentLimit=8;
 const dbName='pvlane',summaries='recent',files='recent-files',currentKey='pvlane.current-project';
 
@@ -74,7 +74,7 @@ export async function listRecent():Promise<RecentProject[]>{
  return items.map(item=>({...item,name:resolveProjectName(item.name,item.fileName)}));
 }
 /** Save (or update) one project and drop the oldest beyond the limit. */
-export async function saveRecent(id:string,p:WorkspaceFile,fileName?:string){
+export async function saveRecent(id:string,p:WorkspaceFile,fileName?:string,filePath?:string){
  if(await savedOnServer()){
   const project=JSON.stringify(p),key=`${fileName??''}\n${project}`;
   if(lastSaved.get(id)===key)return; // nothing changed since the last save
@@ -84,7 +84,7 @@ export async function saveRecent(id:string,p:WorkspaceFile,fileName?:string){
   lastSaved.set(id,key);return;
  }
  const text=JSON.stringify(p),d=await db(),old=await result(d.transaction(summaries).objectStore(summaries).getAll() as IDBRequest<RecentProject[]>);
- const item=savedSummary(id,p,fileName),{drop}=splitRecent([...old.filter(o=>o.id!==id),item]);
+ const item={...savedSummary(id,p,fileName),filePath},{drop}=splitRecent([...old.filter(o=>o.id!==id),item]);
  const t=d.transaction([summaries,files],'readwrite');
  t.objectStore(summaries).put(item);t.objectStore(files).put(text,id);
  for(const o of drop){t.objectStore(summaries).delete(o.id);t.objectStore(files).delete(o.id);}

@@ -325,6 +325,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .icon-rail .rail-btn .ui-icon[data-icon]{width:19px!important;height:19px!important;color:inherit}
 .icon-rail [data-tooltip]{position:relative}
 .icon-rail [data-tooltip]:is(:hover,:focus-visible)::after{content:attr(data-tooltip);position:absolute;left:calc(100% + 10px);right:auto;top:50%;transform:translateY(-50%);z-index:120;white-space:nowrap;pointer-events:none;background:var(--pv-accent);color:var(--pv-text-inverse);padding:4px 8px;border-radius:5px;font:500 11.5px/16px var(--pv-font-sans);box-shadow:var(--pv-shadow-float)}
+.icon-rail .rail-save-action [data-tooltip]:is(:hover,:focus-visible)::after{max-inline-size:min(360px,calc(100vw - 96px));overflow:hidden;text-overflow:ellipsis}
 .icon-rail .rail-save-wrap{position:relative;display:grid;place-items:center}
 .icon-rail .rail-save-action{margin-bottom:8px}
 .icon-rail .rail-save-action .rail-btn.is-error{color:var(--pv-danger)}
@@ -603,7 +604,7 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .image-editor-embedded .image-tools .drawing-tool-group{flex-direction:column;gap:2px;padding:0 0 6px;margin:0 0 4px;border:0;border-bottom:1px solid var(--pv-border)}
 .image-editor-embedded .drawing-exit-actions{flex-direction:column;gap:2px;margin:0}
 .image-editor-embedded .drawing-status{display:none}
-.image-editor-embedded:is([data-outline-editing],[data-carport-drawing]) .drawing-status:not([hidden]){display:block;bottom:18px;top:auto;left:50%;transform:translateX(-50%);z-index:2}
+.image-editor-embedded:is([data-outline-editing],[data-carport-drawing],[data-layout-drawing]) .drawing-status:not([hidden]){display:block;bottom:18px;top:auto;left:50%;transform:translateX(-50%);z-index:2}
 .image-editor.image-editor-embedded .image-tools .icon-button{position:relative;width:30px;min-width:30px;height:30px!important;min-height:30px;flex:0 0 30px;border-radius:4px!important}
 .image-editor-embedded .image-tools .icon-button[data-tooltip]:is(:hover,:focus-visible)::after{content:attr(data-tooltip);position:absolute;left:calc(100% + 10px);right:auto;top:50%;transform:translateY(-50%);z-index:90;white-space:nowrap;pointer-events:none;padding:4px 8px;border-radius:5px;background:var(--pv-accent);color:var(--pv-text-inverse);font:400 12px/18px var(--pv-font-sans);box-shadow:var(--pv-shadow-float)}
 .workspace-forma.is-drawing .history-pill{z-index:21}
@@ -824,3 +825,8 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--pv-a
 .layout-limit-action span{flex:1}
 .layout-limit-action .ui-icon[data-icon]{width:16px!important;height:16px!important;flex:none}
 .layout-limit-action:hover:not(:disabled){background:var(--pv-surface-slot)}
+.roof-canopy-row-heading{display:flex;align-items:center;margin-top:5px;padding-inline:6px;border-radius:5px}
+.roof-canopy-row-heading[data-open=true]{background:var(--pv-surface-slot);color:var(--pv-text)}
+.roof-canopy-select.layout-limit-action{flex:1;min-width:0;margin:0}
+.roof-canopy-properties{padding:4px 6px 8px;border-bottom:1px solid var(--pv-border)}
+.roof-canopy-actions{display:flex;gap:2px;margin-inline-start:4px}

@@ -2,9 +2,12 @@ import { MAX_PROJECT_PANELS } from './project-limits';
 import {defaultModule,initial,overlaps,validModule,type ModuleSpec,type Obstacle,type Point,type PVArray} from './domain';
 import {MIN_ROOF_SIDE,MAX_ROOF_SIDE} from './roof-limits';
 import {tx} from './i18n';
-export type CarportOptions={double:boolean;percent:number;clearance:number;startEnd?:'start'|'end';slopeSign?:1|-1;frame?:'curved'};
+import {solarCanopyLayout,validSolarCanopy,type SolarCanopy,type SolarCanopyOptions} from './solar-canopy';
+import type {Footprint} from './polygon';
+export type CarportOptions={double:boolean;percent:number;clearance:number;startEnd?:'start'|'end';slopeSign?:1|-1;frame?:'curved';canopy?:SolarCanopyOptions};
 export const defaultCarport:CarportOptions={double:false,percent:Math.tan(6*Math.PI/180)*100,clearance:2.5};
-export const validCarport=(c:CarportOptions)=>c&&(c.frame===undefined||c.frame==='curved')&&(c.slopeSign===undefined||c.slopeSign===1||c.slopeSign===-1)&&typeof c.double==='boolean'&&(c.startEnd===undefined||c.startEnd==='start'||c.startEnd==='end')&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=30&&Number.isFinite(c.clearance)&&c.clearance>=2&&c.clearance<=10;
+export const isSolarCanopy=(c:CarportOptions|undefined):c is SolarCanopy=>!!c?.canopy;
+export const validCarport=(c:CarportOptions)=>c&&(isSolarCanopy(c)?validSolarCanopy(c):c.canopy===undefined&&(c.frame===undefined||c.frame==='curved')&&(c.slopeSign===undefined||c.slopeSign===1||c.slopeSign===-1)&&typeof c.double==='boolean'&&(c.startEnd===undefined||c.startEnd==='start'||c.startEnd==='end')&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=30&&Number.isFinite(c.clearance)&&c.clearance>=2&&c.clearance<=10);
 export function carportSpan(c:CarportOptions,m:ModuleSpec){
  const slope=c.percent/100,k=1/Math.hypot(1,slope),wing=(5*m.width+4*m.gap)*k,centerGap=m.gap*k;
  return {slope,wing,centerGap,totalWidth:c.double?2*wing+centerGap:wing};
@@ -21,8 +24,9 @@ export function snapCarportEnd(start:Point,end:Point,module:ModuleSpec,metersPer
  const scale=snapCarportLength(distance,module)/distance;
  return {x:start.x+dx*scale,z:start.z+dz*scale};
 }
-export function carportLayout(roof:{width:number;depth:number},obstacles:Obstacle[],options:{carport:CarportOptions;module?:ModuleSpec;portrait:boolean;edge:number;gap:number;limit?:number;neighborBlocked?:(array:PVArray)=>boolean}){
+export function carportLayout(roof:Footprint,obstacles:Obstacle[],options:{carport:CarportOptions;module?:ModuleSpec;portrait:boolean;edge:number;gap:number;limit?:number;roofYaw?:number;neighborBlocked?:(array:PVArray)=>boolean}){
  const {carport:c,edge,gap}=options,m=options.module??defaultModule,limit=options.limit??MAX_PROJECT_PANELS;
+ if(isSolarCanopy(c))return solarCanopyLayout(roof,obstacles,{...options,carport:c});
  if(!validCarport(c)||!validModule(m)||m.kind==='lightweight'||![roof.width,roof.depth,edge,gap].every(Number.isFinite)||roof.width<=0||roof.depth<=0||edge<0||gap<0||!Number.isInteger(limit)||limit<0||limit>MAX_PROJECT_PANELS)throw new Error(tx('车棚须使用标准组件，请检查车棚参数'));
  const {slope,wing,centerGap,totalWidth}=carportSpan(c,m);
  const turned=!options.portrait,local=(x:number,z:number)=>turned?{x:-z,z:x}:{x,z};
@@ -54,7 +58,7 @@ export function carportLayout(roof:{width:number;depth:number},obstacles:Obstacl
 }
 
 export function carportBoundary(roof:{width:number;depth:number},carport:CarportOptions|undefined,portrait:boolean){
- return carport ? {...roof,...(portrait?{width:Infinity}:{depth:Infinity})} : roof;
+ return carport&&!carport.canopy ? {...roof,...(portrait?{width:Infinity}:{depth:Infinity})} : roof;
 }
 
 export const carportPortrait=(area:{width:number;depth:number})=>area.depth>=area.width;

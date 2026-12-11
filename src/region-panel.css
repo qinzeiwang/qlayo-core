@@ -1,4 +1,7 @@
 /* Region inspector: one typography scale and one flat outline icon language. */
+.canopy-layout-fields .element-heading{margin-top:12px}
+.canopy-layout-fields .canopy-walkway-note{margin:3px 0 0 24px;color:var(--pv-text-tertiary);font-size:11px;line-height:16px}
+.canopy-layout-fields .canopy-slope-pair{white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
 .editor-float{font-family:var(--font-ui);font-size:12px}
 .editor-float .panel-titlebar{height:34px;min-height:34px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:rgba(250,251,252,.82)}
 .editor-float .panel-titlebar h1{font-size:13px;line-height:20px;font-weight:600;margin:0;color:var(--text)}

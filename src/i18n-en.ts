@@ -1,6 +1,9 @@
 // English for the core UI. Key: the Chinese text exactly as written in tx('…'); {0}, {1}… are filled in by tx.
 // Missing keys show the Chinese. Check: node scripts/i18n/keys.mjs (lists keys without English). Text used only by pro: pro-i18n-en.ts.
 export const en:Record<string,string>={
+ '新建屋面输入长宽':'Enter dimensions when creating a roof',
+ '屋面长度 m':'Roof length m',
+ '屋面宽度 m':'Roof width m',
  '显示主底图':'Show base drawing',
  '标定水平方向':'Calibrate horizontal',
  '标定水平方向（旋转画布）':'Calibrate horizontal direction (rotate canvas)',
@@ -279,6 +282,8 @@ export const en:Record<string,string>={
  '全部屋面已布置':'All roofs laid out',
  '全部屋面已布置，接近项目 10000 块上限':'All roofs laid out, close to the 10,000-module project limit',
  '全部点已完成，可拖动调整':'All points are done; drag to adjust',
+ '关':'Off',
+ '开':'On',
  '关闭':'Close',
  '关闭报告':'Close report',
  '关闭教程':'Close guide',

@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint} from './drawing-snap';
+import {snapAlignedOutline,snapDrawingEdge,snapDrawingMove,snapDrawingPoint,snapPolygonPoint} from './drawing-snap';
 import {horizonCalibrationAngle} from './image-editor';
 
 const rectangle=(x:number,z:number,width:number,height:number)=>[
@@ -69,4 +69,15 @@ describe('2D outline snapping',()=>{
   const c={x:0,z:0},d={x:Math.cos(95*Math.PI/180)*100,z:Math.sin(95*Math.PI/180)*100};
   expect(horizonCalibrationAngle(c,d,-85)).toBeCloseTo(-95,2);
  });
+});
+
+it('uses the outline intersection without losing the horizontal polygon guide',()=>{
+ const cursor={x:11,z:9};
+ const alignment=snapPolygonPoint(cursor,[{x:-30,z:8}],1);
+ const outline=[{x:0,z:0},{x:20,z:20},{x:20,z:-15}];
+ const snap=snapAlignedOutline(cursor,alignment,[outline],1);
+ expect(snap?.point).toEqual({x:8,z:8});
+ expect(snap?.guides[0]).toMatchObject({axis:'horizontal',to:{x:8,z:8}});
+ const parallel=[{x:0,z:12},{x:40,z:12},{x:40,z:40}];
+ expect(snapAlignedOutline(cursor,alignment,[parallel],1)).toEqual(alignment);
 });

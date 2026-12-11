@@ -1,6 +1,14 @@
 import {IconCrop,IconRectangle,IconLogout,IconUser,IconMinus,IconArrowForwardUp,IconCheck,IconHome,IconMap,IconDots,IconChartBar,IconAdjustmentsHorizontal,IconPointer,IconArrowLeft,IconTrash,IconPlus,IconFolderOpen,IconDeviceFloppy,IconFileText,IconBox,IconLayoutGrid,IconAngle,IconArrowsHorizontal,IconLayoutGridAdd,IconSun,IconStack2,IconX,IconChevronDown,IconArrowBackUp,IconMaximize,IconInfoCircle,IconMenu2,IconHandMove,IconZoomIn,IconZoomOut,IconAlertTriangle,IconCopy} from '@tabler/icons-react';
 import type { CSSProperties } from 'react';
 import {IconRefresh,IconRuler2,IconPolygon,IconEraser,IconRotateRectangle,IconArrowBarDown,IconNavigation,IconCamera,IconPhotoPlus,IconPhotoOff,IconArrowRight,IconEye,IconEyeOff,IconWalk,IconPencil,IconSparkles,IconLanguage,IconBolt,IconMapPinPlus,IconLadder,IconShovel,IconServerBolt,IconArrowsMove} from '@tabler/icons-react';
+import {tx} from './i18n';
+
+export function ModeSwitch({checked,label,onToggle,offLabel=tx('自动'),onLabel=tx('手动')}:{checked:boolean;label:string;onToggle:()=>void;offLabel?:string;onLabel?:string}){
+ return <button type="button" className="layout-mode-switch" role="switch" aria-label={label} aria-checked={checked} onClick={onToggle}>
+  <i aria-hidden="true"/><span>{checked?onLabel:offLabel}</span>
+ </button>;
+}
+
 const roofPaths:Record<string,string>={
  // A landscape photo, a folded plan, and a camera for capturing the canvas.
  'site-photo':'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2H5a2 2 0 0 1 -2 -2V6a2 2 0 0 1 2 -2z M3 16l5 -5 4 4 3 -3 6 6 M16.5 8.5h.01',
@@ -33,6 +41,7 @@ const roofPaths:Record<string,string>={
  'carport-straight':'M3 6l18 4 M16 9v12 M11 8l5 5 M3 21h18',
  'carport-curved':'M3 6l18 4 M19 21v-4c0 -5 -3 -8.5 -9 -9.5 M3 21h18',
  'double-carport':'M3 6l9 4l9 -4 M3 9l9 4l9 -4 M12 13v8 M7 21h10',
+ 'solar-canopy':'M2 9l10-5 10 5 M4 10v10 M20 10v10 M2 20h20 M8 6l3 4 M16 6l-3 4',
  // Solar module: framed panel with cell lines on a short stand (Tabler's panel reads as a globe at 20 px).
  'module':'M4 4h16a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z M3 9.5h18 M9 4v11 M15 4v11 M12 15v5 M8 20h8',
  // Batch layout across all regions: layered PV array frames.

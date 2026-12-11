@@ -63,15 +63,15 @@ export function ModuleLibraryPanel({items,usedIds,onChange}:Props){
   </section>
  </div>;
 }
-export function ModulePicker({items,value,inherited,standardOnly,disabled,onSelect}:{items:ModuleCatalogItem[];value?:string;inherited:boolean;standardOnly:boolean;disabled?:boolean;onSelect:(item:ModuleCatalogItem,inherit:boolean)=>void}){
+export function ModulePicker({items,value,inherited,standardOnly,disabled,onSelect,inheritItem,inheritLabel}:{items:ModuleCatalogItem[];value?:string;inherited:boolean;standardOnly:boolean;disabled?:boolean;onSelect:(item:ModuleCatalogItem,inherit:boolean)=>void;inheritItem?:ModuleCatalogItem;inheritLabel?:string}){
  const available=items.filter(item=>!standardOnly||(item.spec.kind??'standard')==='standard');
  const selected=available.find(item=>item.id===value);
- const fallback=projectDefaultModule(items,standardOnly),inheritValue='@project-default';
+ const fallback=inheritItem??projectDefaultModule(items,standardOnly),inheritValue='@project-default';
  return <section className="module-picker">
   <div className="element-heading"><h2>{tx('组件')}</h2></div>
   <label className="workbench-select-row"><span>{tx('组件型号')}</span>
-   <select disabled={disabled} title={inherited&&fallback?tx('跟随项目默认 · {0}',fallback.name):selected?.name} aria-label={tx('当前区域组件')} value={inherited&&fallback?inheritValue:selected?.id??''} onChange={e=>{const inherit=e.target.value===inheritValue;const item=inherit?fallback:available.find(x=>x.id===e.target.value);if(item)onSelect(item,inherit);}}>
-    {fallback&&<optgroup label={tx('项目默认组件')}><option value={inheritValue}>{fallback.name}</option></optgroup>}
+   <select disabled={disabled} title={inherited&&fallback?inheritLabel?`${inheritLabel} · ${fallback.name}`:tx('跟随项目默认 · {0}',fallback.name):selected?.name} aria-label={tx(inheritLabel?'光伏棚组件':'当前区域组件')} value={inherited&&fallback?inheritValue:selected?.id??''} onChange={e=>{const inherit=e.target.value===inheritValue;const item=inherit?fallback:available.find(x=>x.id===e.target.value);if(item)onSelect(item,inherit);}}>
+    {fallback&&<optgroup label={inheritLabel??tx('项目默认组件')}><option value={inheritValue}>{fallback.name}</option></optgroup>}
     {!selected&&<option value="" disabled>{tx('请选择组件')}</option>}
     <optgroup label={tx('组件列表')}>{available.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</optgroup>
    </select>

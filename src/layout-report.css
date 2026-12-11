@@ -21,6 +21,8 @@
 .layout-report-table small{display:block}
 .layout-report-subtotal{background:var(--pv-surface-slot);font-weight:600}
 .layout-report-subtotal th:first-child{font-weight:600}
+.layout-report-detail{color:var(--pv-text-secondary)}
+.layout-report-detail th:first-child{padding-inline-start:21px}
 @media(max-width:530px){
  .layout-report-sheet{padding:30px 16px}
  .layout-report-totals{grid-template-columns:repeat(2,minmax(0,1fr))}

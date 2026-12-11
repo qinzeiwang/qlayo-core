@@ -80,7 +80,19 @@ export function patternObstacle(r:RoofDesign,id:string,o:PatternOptions){
  const index=r.obstacles.indexOf(src);
  return {obstacles:[...r.obstacles.slice(0,index+1),...copies,...r.obstacles.slice(index+1)],created:copies.length,skipped};
 }
-/** Paste an obstacle or keep-out into an area: the first free spot near where it was copied, or null when there is no room. */
+/** Place the first copied element at the target and preserve the group's relative offsets. */
+export function pasteObstaclesAt(r:RoofDesign,clips:Obstacle[],target:import('./domain').Point):Obstacle[]|null{
+ if(!clips.length||r.obstacles.length+clips.length>100)return null;
+ const names=new Set(r.obstacles.map(o=>o.name));
+ const dx=target.x-clips[0].x,dz=target.z-clips[0].z;
+ const copies=clips.map(clip=>{
+  const {arrayGroup,...object}=structuredClone(clip);
+  return {...object,id:newId(),name:nextName(clip.name,names),x:clip.x+dx,z:clip.z+dz};
+ });
+ return copies.every(copy=>fits(r,copy,r.obstacles))?[...r.obstacles,...copies]:null;
+}
+
+/** Fall back to a free spot near the original when there is no canvas point. */
 export function pasteObstacle(r:RoofDesign,clip:Obstacle):Obstacle[]|null{
  if(r.obstacles.length>=100)return null;
  const name=nextName(clip.name,new Set(r.obstacles.map(v=>v.name))),axes=[{x:clip.width+.5,z:0},{x:0,z:clip.depth+.5}];

@@ -8,7 +8,7 @@
 .workbench-preferences .settings-heading{height:44px;flex:none;padding:0 16px}
 .workbench-preferences h2{margin:0;font:600 14px/20px var(--pv-font-sans)}
 .workbench-preferences h3{margin:0;font:600 12px/16px var(--pv-font-sans);color:var(--pv-text-secondary)}
-.workbench-preferences button{font:inherit;color:inherit;border:0;border-radius:4px;background:transparent;padding:0 8px;min-height:28px;cursor:pointer}
+.workbench-preferences button:where(:not(.layout-mode-switch)){font:inherit;color:inherit;border:0;border-radius:4px;background:transparent;padding:0 8px;min-height:28px;cursor:pointer}
 .workbench-preferences button:hover:not(:disabled){background:var(--pv-surface-slot)}
 .workbench-preferences button:disabled{opacity:.5;cursor:default}
 .workbench-preferences :is(.settings-heading,.module-library-nav header) button{width:28px;height:28px;display:grid;place-items:center;padding:0}
@@ -27,7 +27,7 @@
 .workbench-preferences .module-library-item{margin:0;padding:0}
 .workbench-preferences .module-library-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
 .workbench-preferences .module-library-fields label:first-child{grid-column:1/-1}
-.workbench-preferences :is(.module-library-fields label,.module-library-heading,.preferences-project label,.preferences-calibrate){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--row-height);margin:0;font:inherit;color:var(--pv-text-secondary)}
+.workbench-preferences :is(.module-library-fields label,.module-library-heading,.preferences-project label,.preferences-switch-row,.preferences-calibrate){display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:var(--row-height);margin:0;font:inherit;color:var(--pv-text-secondary)}
 .workbench-preferences :is(input,select){min-width:0;min-height:0;height:var(--field-height);margin:0;padding:0 6px;border:1px solid var(--pv-border);border-radius:4px;background:var(--pv-surface);color:var(--pv-text);font:400 13px/18px var(--pv-font-sans);font-variant-numeric:tabular-nums;text-align:right}
 .workbench-preferences input[type=number]{appearance:textfield}
 .workbench-preferences input::-webkit-inner-spin-button{appearance:none}
@@ -39,6 +39,12 @@
 .workbench-preferences :is(.spec-amount,.property-row)>small{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;font:400 12px/18px var(--pv-font-sans);color:var(--pv-text-tertiary);pointer-events:none}
 .workbench-preferences .default-module-action{background:var(--pv-surface-slot)}
 .preferences-project,.preferences-defaults{max-width:400px;margin:0 auto}
+.preferences-project-file{display:grid;grid-template-columns:minmax(0,1fr) 60%;align-items:center;margin:0;color:var(--pv-text-secondary)}
+.preferences-project-file :is(dt,dd){margin:0;min-height:var(--row-height);min-width:0;display:flex;align-items:center;gap:4px}
+.preferences-project-file .file-value{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;min-width:0;flex:1;margin-block:3px;padding-inline:6px;overflow:hidden;overflow-wrap:anywhere;color:var(--pv-text);user-select:text}
+.preferences-project-file .is-placeholder{color:var(--pv-text-secondary)}
+.workbench-preferences .project-copy-path{flex:none;display:grid;place-items:center;width:28px;min-height:28px;padding:0}
+.preferences-project-file .project-copy-status{grid-column:2;font-size:12px}
 .workbench-preferences .preferences-defaults .property-row{display:grid;align-items:center;grid-template-columns:16px minmax(0,1fr) var(--value-width);height:32px;gap:8px;margin:0;padding:0;background:transparent}
 .workbench-preferences .property-row .property-spacer{font:inherit;color:var(--pv-text-secondary)}
 .preferences-calibrate{border-top:1px solid var(--pv-border);margin-top:8px;padding-top:8px}
@@ -55,6 +61,9 @@
 .workbench-preferences .preferences-project label{padding:0;margin:0}
 .shadow-check-settings{--row-height:29px}
 .shadow-check-settings h3{margin-bottom:6px}
+.preferences-plan-fill{border-bottom:1px solid var(--pv-border);padding-bottom:6px;margin-bottom:8px}
+.preferences-switch-row .layout-mode-switch{min-width:52px}
+.workbench-preferences .preferences-plan-fill select{width:min(60%,200px);flex:0 1 auto;text-align:right}
 .workbench-preferences .shadow-check-settings :is(label>select,label>input){width:min(60%,200px);flex:0 1 auto;text-align:right}
 .shadow-check-caption{margin:4px 0 0;font-size:12px;color:var(--pv-text-secondary)}
 .shadow-check-actions{display:flex;justify-content:flex-end;margin-top:8px}

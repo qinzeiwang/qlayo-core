@@ -1,6 +1,7 @@
 import {polygonContains,polygonsOverlap} from './polygon';
 import { MAX_PROJECT_PANELS } from './project-limits';
 import {tx} from './i18n';
+import {validCanopyPlan,type CanopyPlan} from './canopy-plan';
 export type ModuleSpec = { kind?: "standard"|"lightweight"; width: number; length: number; power: number; gap: number };
 export const DEFAULT_FRONT_HEIGHT = .45;
 export const PITCHED_PANEL_OFFSET = .045;
@@ -11,7 +12,9 @@ export type Params = {
   frontHeight?:number;
   /** Height retained when shading removes the lower rows of a connected table. */
   tableHeightOffset?:number;
-  mounting?:"carport";
+  mounting?:"carport"|"canopy";
+  canopyPlan?:CanopyPlan;
+  canopyZoneId?:string;
   elevation?:number;
   surface?: { sx:number; sz:number; height:number };
   /** Single carport frame style; omitted = straight H frame. */
@@ -78,7 +81,9 @@ export function valid(p: Params) {
     [p.x, p.z, p.rows, p.columns, p.tilt, p.azimuth].every(Number.isFinite) &&
     (p.frontHeight===undefined||(Number.isFinite(p.frontHeight)&&p.frontHeight>=.2&&p.frontHeight<=10)) &&
     (p.tableHeightOffset===undefined||(p.connectedRows===true&&Number.isFinite(p.tableHeightOffset)&&p.tableHeightOffset>=0)) &&
-    (p.mounting===undefined||p.mounting==="carport") &&
+    (p.mounting===undefined||p.mounting==="carport"||p.mounting==="canopy"&&!!p.surface) &&
+    (p.canopyPlan===undefined||p.mounting==="canopy"&&validCanopyPlan(p.canopyPlan)) &&
+    (p.canopyZoneId===undefined||p.mounting==="canopy"&&typeof p.canopyZoneId==='string'&&!!p.canopyZoneId&&!p.canopyZoneId.includes('/')) &&
     (p.carportFrame===undefined||p.carportFrame==="curved") &&
     (!p.surface || [p.surface.sx,p.surface.sz,p.surface.height].every(Number.isFinite) && Math.abs(p.surface.sx)<=1 && Math.abs(p.surface.sz)<=1) &&
     typeof p.portrait === "boolean" &&
@@ -99,7 +104,9 @@ export type Point = { x: number; z: number };
 export type Rect = Point & { width: number; depth: number; yaw: number; outline?:Point[] };
 export type ArrayGrid = { basis: "roof"|"element"; columns: number; rows: number; rowGap: number };
 export type ObstacleArrayGroup = { grid?: ArrayGrid; id: string; name: string; count: number; axis: 'width'|'depth'; gap: number; index: number };
-export type Obstacle = Rect & { topLayout?:{enabled:boolean;tilt:number;edge:number}; kind?:"obstacle"|"keepout"; baseHeight?:number; arrayGroup?:ObstacleArrayGroup; id: string; name: string; height: number };
+export const DEFAULT_ANNEX_PARAPET_HEIGHT = .3;
+export type AnnexTop = {enabled:boolean;tilt:number;edge:number;parapetHeight?:number};
+export type Obstacle = Rect & { topLayout?:AnnexTop; kind?:"obstacle"|"keepout"; baseHeight?:number; arrayGroup?:ObstacleArrayGroup; id: string; name: string; height: number };
 export const roof = { width: 30, depth: 20 };
 export const obstacles: Obstacle[] = [
   {
@@ -131,6 +138,14 @@ export function footprint(p: Params): Rect {
   const g = geometry(p);
   return { x: p.x, z: p.z, width: g.width, depth: g.depth, yaw: g.yaw };
 }
+export function annexParapetHeight(top?:AnnexTop) {
+  return top ? top.parapetHeight ?? DEFAULT_ANNEX_PARAPET_HEIGHT : 0;
+}
+
+export function annexParapetThickness(o: Pick<Obstacle,'width'|'depth'>) {
+  return Math.min(.2, o.width / 4, o.depth / 4);
+}
+
 export function corners(r: Rect): Point[] {
   const c = Math.cos(r.yaw),
     s = Math.sin(r.yaw);
@@ -183,17 +198,18 @@ export function detect(
   arrays: PVArray[],
   objects: Obstacle[] = obstacles,
   boundary = roof,
+  arrayBoundary?: (array:PVArray)=>import('./polygon').Footprint|undefined,
 ): Issue[] {
   const rects = arrays.map(footprint),
     issues: Issue[] = [];
   arrays.forEach((a, i) => {
-    if (outsideRoof(rects[i], boundary))
+    if (outsideRoof(rects[i], arrayBoundary?.(a)??boundary))
       issues.push({
         kind: "boundary",
         ids: [a.id],
         text: tx('{0} 超出屋面边界',a.name),
       });
-    if(a.hostObstacleId){const host=objects.find(o=>o.id===a.hostObstacleId);if(!host?.topLayout?.enabled||corners(rects[i]).some(p=>{const x=p.x-host.x,z=p.z-host.z,c=Math.cos(host.yaw),s=Math.sin(host.yaw);return Math.abs(x*c-z*s)>host.width/2+1e-7||Math.abs(x*s+z*c)>host.depth/2+1e-7;}))issues.push({kind:'boundary',ids:[a.id],text:tx('{0} 超出附属建筑顶部或顶部布置已关闭',a.name)});}
+    if(a.hostObstacleId){const host=objects.find(o=>o.id===a.hostObstacleId);if(!host?.topLayout?.enabled||!polygonContains(corners(host),corners(rects[i])))issues.push({kind:'boundary',ids:[a.id],text:tx('{0} 超出附属建筑顶部或顶部布置已关闭',a.name)});}
     objects.forEach((o) => {
       if (a.hostObstacleId!==o.id && overlaps(rects[i], o))
         issues.push({
@@ -219,7 +235,7 @@ export type Mode = "top" | "3d";
 export type LayoutImageScope='fit'|'screen'|'site';
 export type LayoutImageOrientation='north'|'current';
 export type LayoutImageOptions={scope:LayoutImageScope;siteId?:string;includeBase:boolean;includeLabels:boolean;includeGrid:boolean;orientation?:LayoutImageOrientation};
-export type SceneSite = Rect & {shadingOnly?:boolean;layoutArea?:Point[];markerPitch?:import("./pitched-roof").RoofPitch;id:string;name:string;planNumber?:number;/** Installed kWp, shown in the roof's 2D tag. */capacity?:number;wallHeight:number;flatHeight?:number; carport?:import("./carport").CarportOptions; pitch?:import("./pitched-roof").RoofPitch};
+export type SceneSite = Rect & {shadingOnly?:boolean;layoutAreas?:{index:number;outline:Point[];selected:boolean}[];canopyZones?:{id:string;number:number;outline:Point[];selected:boolean}[];markerPitch?:import("./pitched-roof").RoofPitch;id:string;name:string;planNumber?:number;/** Installed kWp, shown in the roof's 2D tag. */capacity?:number;wallHeight:number;flatHeight?:number; carport?:import("./carport").CarportOptions; pitch?:import("./pitched-roof").RoofPitch};
 export type ViewProps = {
   /** 2D view: clockwise rotation in degrees (0 = default / north-up). */
   viewRotation?:number;
@@ -262,7 +278,8 @@ export type ViewProps = {
   showPitchMarker?:boolean;
   layoutMarker?:import('./layout-direction').LayoutMarker;
   onEditObject?:(id:string)=>void;
-  onObjectMenu?:(id:string,x:number,y:number)=>void;
+  onObjectMenu?:(id:string,x:number,y:number,point?:Point)=>void;
+  onCanvasPointer?:(point:Point|null)=>void;
   issues: Issue[];
   mode: Mode;
   navigationMode?:'select'|'pan';
@@ -338,7 +355,8 @@ export function bindPointer(
     pan: (x: number, z: number) => void;
     zoom: (factor: number) => void;
     edit?:(id:string)=>void;
-    context?:(id:string,x:number,y:number)=>void;
+    context?:(id:string,x:number,y:number,point?:Point)=>void;
+    pointer?:(point:Point|null)=>void;
     /** 2D measure tools: while `active`, left clicks measure instead of selecting; panning and zoom still work. */
     measure?:{active:()=>boolean;down:(p:Point,straight:boolean)=>void;move:(p:Point|null,straight:boolean)=>void;finish:()=>void};
   },
@@ -380,7 +398,10 @@ export function bindPointer(
   const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   const keyDown = (e: KeyboardEvent) => {if (e.key === " " && !e.repeat && !typing(e.target) && canvas.matches(":hover")) {space = true;e.preventDefault();if (!drag) canvas.style.cursor = "grab";}};
   const keyUp = (e: KeyboardEvent) => {if (e.key === " ") {space = false;if (!drag) canvas.style.cursor = idle();}};
+  const track = (e: MouseEvent) => {if(api.pointer&&api.mode()==='top')api.pointer(api.point(e.clientX,e.clientY));};
+  const leave = () => api.pointer?.(null);
   const down = (e: PointerEvent) => {
+    track(e);
     if (drag || ![0, 1].includes(e.button)) return;
     if (typeof document !== "undefined") {
       const active = document.activeElement;
@@ -408,7 +429,7 @@ export function bindPointer(
       if (!arrayId) {
         if (!api.box) return;
         kind = "box";
-      } else if (add) return;
+      } else if (add || arrayId.startsWith('@c/') || arrayId.startsWith('@l/')) return;
     }
     e.preventDefault();
     drag = {
@@ -427,6 +448,7 @@ export function bindPointer(
     canvas.style.cursor = kind === "box" ? "crosshair" : kind === "move" ? "move" : "grabbing";
   };
   const move = (e: PointerEvent) => {
+    if(!drag)track(e);
     if (!drag) canvas.style.cursor = idle();
     if (!drag && !space && api.measure?.active()) {
       canvas.style.cursor = "crosshair";
@@ -466,11 +488,13 @@ export function bindPointer(
     e.preventDefault();
     if (!drag)
       api.zoom(Math.exp(Math.max(-200, Math.min(200, e.deltaY)) * 0.001));
+    track(e);
   };
-  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);if(id)api.context?.(id,e.clientX,e.clientY);}};
+  const context = (e: MouseEvent) => {e.preventDefault();if(api.measure?.active()){api.measure.finish();return;}if(api.mode()==='top'){const id=api.hit(e.clientX,e.clientY);if(id)api.context?.(id,e.clientX,e.clientY,api.point(e.clientX,e.clientY)??undefined);}};
   const doubleClick=(e:MouseEvent)=>{if(api.measure?.active()){api.measure.finish();return;}const id=api.hit(e.clientX,e.clientY);if(id&&!id.startsWith('@p/')&&!id.startsWith('@d/')&&!id.startsWith('@i/')){end();api.edit?.(id);}};
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", end);
   canvas.addEventListener("lostpointercapture", end);
@@ -486,6 +510,7 @@ export function bindPointer(
       end();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", end);
       canvas.removeEventListener("lostpointercapture", end);
