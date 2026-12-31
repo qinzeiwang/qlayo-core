@@ -1,10 +1,8 @@
+![Qlayo Core 操作演示：导入底图、标定尺寸、绘制屋面和附属建筑、查看阴影、自动布置组件并旋转 3D 视图](docs/images/qlayo-core-demo.gif)
+
 # Qlayo Core
 
 Qlayo Core 是面向屋面和车棚的光伏布置与实景预览工具。可导入图片或单页 PDF，也可在空白画布上绘制。完成布置后，可以查看 2D／3D、检查日照与阴影、下载布置图或打印布局报告。
-
-## 20 秒看懂屋面布置
-
-![Qlayo Core 操作演示：导入底图、标定尺寸、绘制屋面和附属建筑、查看阴影、自动布置组件并旋转 3D 视图](docs/images/qlayo-core-demo.gif)
 
 ## 最近更新
 
