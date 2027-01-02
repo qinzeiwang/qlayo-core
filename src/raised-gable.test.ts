@@ -56,3 +56,34 @@ for(const reverse of [false,true])for(const basis of ['horizontal','roof'] as co
   expect(clearance).toBeGreaterThanOrEqual(-1e-7);
  });
 }
+
+it('checks reverse shadows at both row edges and across the crest with a steeper deck',()=>{
+ const o={...options,shadowLatitude:39.9,pitch:{...options.pitch!,percent:20},ridgeEdge:.05,
+  raisedGable:{...defaultRaised,reverse:true,angle:3,front:.6}};
+ const s=raisedSides(o);
+ expect(s.facing.recommended).toBeGreaterThan(0);
+ expect(s.facingSetback).toBeGreaterThan(.05);
+ expect(s.back.recommended).toBe(0);
+ const bands=Array.from(new Map(autoLayout(roof,[],o).arrays.map(a=>[a.z,a])).values()).sort((a,b)=>b.z-a.z);
+ expect(bands.some(a=>a.z<0)).toBe(true);
+ expect(bands.some(a=>a.z>0)).toBe(true);
+ let clearance=Infinity;
+ for(let i=1;i<bands.length;i++){
+  const a=geometry(bands[i-1]),b=geometry(bands[i]);
+  const distance=bands[i-1].z-bands[i].z-(a.depth+b.depth)/2;
+  const dy=b.panels[0].y+b.l*Math.sin(b.tilt)/2-a.panels[0].y+a.l*Math.sin(a.tilt)/2;
+  for(const sun of winterRays(39.9))clearance=Math.min(clearance,dy+distance*sun.y/sun.z);
+ }
+ expect(clearance).toBeGreaterThanOrEqual(-1e-7);
+ expect(raisedSides({...o,spacingMode:'manual',rowGap:.4}).facing.gap).toBe(.4);
+});
+it('distinguishes rear incidence in Beijing from a northward summer sun in Thailand',()=>{
+ const o={...options,shadowLatitude:39.9,raisedGable:{basis:'roof' as const,reverse:true,angle:30,front:.2}};
+ const b=raisedSides(o);
+ expect(b.facing.lit).toBe(0);
+ expect(b.facing.recommended).toBe(0);
+ expect(b.back.recommended).toBe(0);
+ const t=raisedSides({...o,shadowWindow:{latitude:13.686,longitude:100.288,utcOffset:7,days:'date',date:'2027-06-21',start:'08:00',end:'16:00'}});
+ expect(t.facing.recommended).toBeGreaterThan(0);
+ expect(t.back.recommended).toBeGreaterThan(0);
+});

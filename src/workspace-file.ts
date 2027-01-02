@@ -4,7 +4,7 @@ import { MAX_FLAT_TABLE_ROWS,MAX_PROJECT_PANELS } from './project-limits';
 import {parseImageOverlays,type ImageOverlay} from './image-overlays';
 import { validCarport } from './carport';
 import { validPitch } from './pitched-roof';
-import { parseProject, validateProject } from './project-file';
+import { parseProject, validateArrays, validateProject } from './project-file';
 import { newRoof, totals, type RoofDesign } from './roof-project';
 import type { BaseImage } from './base-image';
 import {parseModuleCatalog,sameModule,type ModuleCatalogItem} from './module-library';
@@ -48,7 +48,8 @@ export function parseWorkspace(text:string):WorkspaceFile {
   }
   if(r.arrays.some(a=>a.canopyZoneId&&!r.canopyZones?.some(zone=>zone.id===a.canopyZoneId)))throw new Error(tx('光伏棚阵列缺少对应的棚区'));
   if(r.moduleSpec.kind===undefined)r.moduleSpec.kind=r.pitch?'lightweight':'standard';
-  r.previous=null;
+  if(!r.arrays.length&&!r.layoutSignature&&!r.manualLayout&&r.previous!=null)validateArrays(r.previous);
+  else r.previous=null;
   if(typeof r.layoutSignature!=='string')r.layoutSignature='';
   if(typeof r.layoutMessage!=='string')r.layoutMessage='';
  }

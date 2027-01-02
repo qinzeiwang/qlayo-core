@@ -43,6 +43,7 @@ import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection,normalizeAzimuth,resolvedRoo
 import {isTextEditing,useProjectHistory} from './use-project-history';
 
 import {ProjectStart} from './project-start';
+import {reportedRoof} from './roof-project';
 import {pendingRoofs} from './report-readiness';
 import {LayoutReport} from './layout-report';
 import {layoutSignatureFor,roofLayoutEdges} from './layout-state';
@@ -312,7 +313,7 @@ function App() {
       setFileMessage(result.capped?tx('已达项目组件上限（{0} 块），部分区域未排满',MAX_PROJECT_PANELS)
         :'');
       setRoofs(rs=>rs.map(r=>r.id===active.id?{
-        ...r,roof:updatedActive.roof,carport:updatedActive.carport,layoutSignature:layoutSignatureFor(updatedActive,edges,shadowSources),previous:r.arrays,arrays:result.arrays,manualLayout:undefined,
+        ...r,roof:updatedActive.roof,carport:updatedActive.carport,emptyReason:result.emptyReason,layoutSignature:layoutSignatureFor(updatedActive,edges,shadowSources),previous:result.count?r.arrays:null,arrays:result.arrays,manualLayout:undefined,
       }:r));
       setSelectedObstacle(null);
       setSelected(null);
@@ -331,7 +332,7 @@ function App() {
   const selectedObstacle = obstacles.find(o => o.id === selectedObstacleId);
   useEffect(()=>{inspector.current?.scrollTo({top:0});},[active.id,selectedObstacleId,selectedId,panel]);
   const capacity = arrays.reduce((sum,a)=>sum+a.rows*a.columns*(a.module??defaultModule).power/1000,0);
-  const total=useMemo(()=>totals(roofs),[roofs]);
+  const total=useMemo(()=>totals(roofs.map(reportedRoof)),[roofs]);
   const usesProjectModule=(r:RoofDesign)=>r.useProjectDefaultModule??(r.moduleId===projectDefaultModule(moduleCatalog,!!r.carport)?.id);
   const defaults=projectDocument.layoutDefaults??initialLayoutDefaults;
   const {alignEnds,excludeDetachedSingles}=projectDocument.layoutDefaults??{};
@@ -904,11 +905,12 @@ function App() {
         const result=results.get(r.id);
         if(!result)return r;
         const updated=fitCarportForLayout(r);
-        return {...updated,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(updated,edges,installed),layoutMessage:''};
+        return {...updated,emptyReason:result.emptyReason,previous:result.count?r.arrays:null,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(updated,edges,installed),layoutMessage:''};
       });
       const total=totals(next);
       setRoofs(next);setSelected(null);
-      setFileMessage([...results.values()].some(result=>result.capped)
+      const empty=next.filter(r=>!r.shadingOnly&&!r.arrays.length);
+      setFileMessage(empty.length?tx('{0} 个区域未排入组件，请查看各区域的布置提示。',empty.length):[...results.values()].some(result=>result.capped)
         ?tx('已达项目组件上限（{0} 块），部分区域未排满',MAX_PROJECT_PANELS)
         :tx('全部屋面已布置 · {0} 块 · {1} kWp',total.count,total.capacity.toFixed(1)));
     }catch(e){setFileMessage((e as Error).message);}
@@ -970,6 +972,7 @@ function App() {
   const View = Three;
   const shadow=shadowNotice(sunSettings,hasSelection?roofs:[],edges,true);
   const pending=useMemo(()=>pendingRoofs(roofs,{edge:globalEdge,ridge:globalRidgeEdge},true),[roofs,globalEdge,globalRidgeEdge]);
+  const pendingStatistics=pending.filter(r=>reportedRoof(r).arrays.length).map(r=>r.name);
   const openHorizonCalibration=()=>{
     if(horizonDrawing){setImageOpen(false);return;}
     if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}
@@ -1019,11 +1022,11 @@ function App() {
         onConfirm={()=>{setManualConfirm(undefined);manualConfirm.run();}}/>}
     {calibrationView}
     <main inert={!!calibration}>
-      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending.map(r=>r.name):[]}
+      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pendingStatistics:[]}
         nextStep={(!hasSelection||!pending.length&&!total.count)?<div className="workspace-empty">
           <span role="status">{hasSelection?tx('仅有遮挡建筑'):tx('暂无区域')}</span>
           {!viewOnly&&<button type="button" className="context-primary-action" disabled={running||importing||roofs.length>=50} onClick={()=>{setLayoutReportOpen(false);setPanel('roof');setCollapsed(false);setCreating(true)}}>{tx('新增区域')}</button>}
-        </div>:!total.count?<p>{tx('未布置组件')}</p>:null}
+        </div>:!total.count?<p>{pending.some(r=>r.emptyReason&&r.layoutSignature)?tx('本次未排入组件，请查看区域布置提示。'):tx('未布置组件')}</p>:null}
         review={viewOnly||inlineDrawing||running?undefined:{regions:pending,open:id=>{setLayoutReportOpen(false);chooseRoof(id);setPanel('layout');setCollapsed(false);}}} onClose={()=>setLayoutReportOpen(false)}/>}
       {openAddon?.early&&openAddon.panel?.(addonContext)}
 
@@ -1074,7 +1077,7 @@ function App() {
               const result=totals([{...manualRoof,arrays:next}]);
               const hasManual=next.some(manualRoofArray);
               setRoofs(rs=>rs.map(r=>r.id!==manualRoof.id?r:{
-                ...r,arrays:next,manualLayout:hasManual||undefined,previous:r.arrays,
+                ...r,arrays:next,emptyReason:undefined,manualLayout:hasManual||undefined,previous:next.length?r.arrays:null,
                 layoutSignature:next.length?layoutSignatureFor(r,edges,shadowSources):'',
                 layoutMessage:'',
               }));
@@ -1229,7 +1232,7 @@ function App() {
           {mode==='3d'&&sunOpen&&<SunPopover showWinterCheck={showWinterCheck} onShowWinterCheck={setShowWinterCheck} sunSettings={sunSettings} onSunSettings={setSunSettings} previewTime={sunPreviewTime} onPreviewTime={setSunPreviewTime} showShadows={showShadows} onShowShadows={setShowShadows} onClose={()=>setSunOpen(false)}/>}
           {!coreEdition&&displayOpen&&<DisplayPopover showGrid={showGrid} onShowGrid={setShowGrid} directionMarkerStyle={directionMarkerStyle} onDirectionMarkerStyle={changeDirectionMarkerStyle} arrayDimensions={arrayDimensions} onArrayDimensions={setArrayDimensions} stressCount={stressCount} onStressCount={setStressCount} backgroundColor={backgroundColor} groundColor={groundColor} quality={quality} guides={guides} stress={stress} running={running} progress={progress} report={report} count={total.count} onBackground={setBackgroundColor} onGround={setGroundColor} onQuality={value=>{setQuality(value);setRun(0);setProgress('');setReport(null);}} onGuides={setGuides} onStartTest={()=>{setMode('3d');setStress(true);setGuides(false);setReport(null);setProgress(tx('第 1/3 轮预热 · 5 秒'));setRun(n=>n+1);}} onStopTest={()=>{setRun(0);setProgress(tx('已停止'));}} onResetTest={()=>{setStress(false);setRun(0);setProgress('');setReset(n=>n+1);}} onClose={()=>setDisplayOpen(false)}/>}
           <div className="canvas-bottom-controls">
-           <CanvasOverview total={total} regionCount={hasSelection?roofs.filter(r=>!r.shadingOnly).length:0}/>
+           <CanvasOverview pending={pendingStatistics.length>0} total={total} regionCount={hasSelection?roofs.filter(r=>!r.shadingOnly).length:0}/>
            <CanvasCompass store={northStore} viewRotation={mode==='top'?viewRotation:0} onResetRotation={mode==='top'?()=>setViewRotation(0):undefined}/>
           </div>
           {measureTool&&mode==='top'&&<div className="measure-hint">

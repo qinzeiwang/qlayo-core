@@ -104,24 +104,29 @@ function packFlatBands(bands:FlatBand[],gap:number){
 }
 
 // Scan connected table strips, shortening individual columns where clearance is limited.
-function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutOptions,neighbors:readonly ShadowCaster[]=[],annex=false) {
+function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutOptions,neighbors:readonly ShadowCaster[]=[],annex=false,trace={shadow:false}) {
+  const checked=(model:ReturnType<typeof createPanelOcclusion>)=>(a:Parameters<typeof model.blocked>[0])=>{
+    const blocked=model.blocked(a);
+    if(blocked)trace.shadow=true;
+    return blocked;
+  };
   const rays=layoutShadowRays(options),yaw=options.roofYaw??0;
   if(options.carport?.canopy){
     const groundObjects=obstacles.map(o=>({...o,baseHeight:CANOPY_GROUND}));
     const neighborBlocked=neighbors.length||obstacles.some(o=>o.kind!=='keepout')
-      ?createPanelOcclusion(roof,groundObjects,0,yaw,rays,neighbors).blocked:undefined;
+      ?checked(createPanelOcclusion(roof,groundObjects,0,yaw,rays,neighbors)):undefined;
     return carportLayout(roof,obstacles,{...options,carport:options.carport,neighborBlocked});
   }
   const selfCasters=options.pitch?.kind==='gable'&&options.pitch.spans&&options.pitch.spans.length>1?gableSelfShadowCasters(roof,options.pitch,tx('相邻坡面')):[];
   const allNeighbors=selfCasters.length?[...neighbors,...selfCasters]:neighbors;
   const usePitchedOcclusion=!!options.pitch;
   const pitchedObjects=usePitchedOcclusion?[...obstacles.map(o=>({...o,...slopedObstacleHeights(roof,options.pitch!,o)})),...pitchedParapetCasters(roof,options.pitch!,options.wallHeight??0)]:[];
-  const neighborBlocked=allNeighbors.length||pitchedObjects.length?createPanelOcclusion(roof,pitchedObjects,0,yaw,rays,allNeighbors).blocked:undefined;
+  const neighborBlocked=allNeighbors.length||pitchedObjects.length?checked(createPanelOcclusion(roof,pitchedObjects,0,yaw,rays,allNeighbors)):undefined;
   if(options.carport)return carportLayout(roof,obstacles,{...options,carport:options.carport,neighborBlocked});
   if(options.pitch?.kind==='hip')return hipLayout(roof,obstacles,options,neighborBlocked);
   const lightweight=options.module?.kind==='lightweight'||(options.module?.kind===undefined&&!!options.pitch);
   if(lightweight)return pitchedLayout(roof,obstacles,{...options,
-   neighborBlocked:!options.pitch?createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,allNeighbors).blocked:neighborBlocked,
+   neighborBlocked:!options.pitch?checked(createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,allNeighbors)):neighborBlocked,
    forbidden:[],
    pitch:options.pitch??{kind:'single',axis:'z',high:-1,percent:0,eave:3.5}});
   if(options.pitch)return standardPitchedLayout(roof,obstacles,options,neighborBlocked);
@@ -139,7 +144,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
   const rotated=Math.abs(Math.sin(2*angle))>1e-7;
   const turned=Math.abs(Math.cos(angle))<1e-7;
   const spacing = tableSpacing(options,roof), rowGap = spacing.actual;
-  const occlusion=createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,neighbors);
+  const blocked=checked(createPanelOcclusion(roof,obstacles,options.wallHeight??.32,yaw,rays,neighbors));
   const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
   const localRoof=rotated?{width:roof.width*c+roof.depth*s,depth:roof.width*s+roof.depth*c}:turned?{width:roof.depth,depth:roof.width}:roof;
   const boundary=roof.outline??(rotated?corners({x:0,z:0,yaw:0,...roof}):undefined);
@@ -195,7 +200,7 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
         return inLayoutAreas(areas,points)
           &&(!boundary||polygonContains(boundary,points,options.edge))
           &&!obstacles.some(o=>overlaps(candidate,o))
-          &&!occlusion.blocked({...bandTemplate,...position,rows:chosenRows,tableHeightOffset:heightOffset});
+          &&!blocked({...bandTemplate,...position,rows:chosenRows,tableHeightOffset:heightOffset});
       };
       const begin=(step===1?left+g.w/2:right-g.w/2)+step*xOffset;
       const end=step===1?right-g.w/2:left+g.w/2;
@@ -393,12 +398,12 @@ function baseAutoLayout(roof: Footprint, obstacles: Obstacle[], options: LayoutO
     }
    }
   }
-  const arrays=!annex&&options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],areas,occlusion.blocked):best.arrays;
+  const arrays=!annex&&options.alignment==='center'?centerLayout(best.arrays,roof,options.edge,obstacles,[],areas,blocked):best.arrays;
   return {arrays,count:best.count,capped:best.capped,rowGap,...spacing};
 }
 
 // Child roof panels remain in the owning roof's array list so all reports count them once.
-export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOptions,neighbors:readonly ShadowCaster[]=[]){
+export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOptions,neighbors:readonly ShadowCaster[]=[],trace={shadow:false,isolated:false}){
  const areaProblem=layoutAreaProblem(options,roof);if(areaProblem)throw new Error(areaProblem);
  if(activeLayoutAreas(options).length&&(options.pitch||options.carport||options.module?.kind==='lightweight'))throw new Error(tx('限定布置区域目前用于平屋面标准组件，请先关闭区域限制'));
  if(options.shadowIgnored)throw new Error(tx('必须填写项目地点或经纬度，阴影校核不能跳过'));
@@ -406,7 +411,7 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
  if(roof.outline&&options.carport)throw new Error(tx("多段线轮廓仅支持平屋面、单坡屋面、双坡屋面、连坡屋面和障碍建筑"));
  if(options.shadowLatitude!==undefined&&(!Number.isFinite(options.shadowLatitude)||Math.abs(options.shadowLatitude)>90))throw new Error(tx('阴影校核纬度无效'));
  if(!layoutShadowRays(options).length)throw new Error(options.shadowWindow?tx('选定校核时段没有有效日照，请调整阴影校核设置'):tx('所在地冬至没有有效日照，需另定校核时段；当前自动校核不适用'));
- const result=baseAutoLayout(roof,obstacles,options,neighbors);if(options.carport)return result;
+ const result=baseAutoLayout(roof,obstacles,options,neighbors,false,trace);if(options.carport)return result;
  const arrays=[...result.arrays];let count=result.count,capped=!!result.capped;const limit=options.limit??MAX_PROJECT_PANELS;
  for(const host of obstacles.filter(o=>o.kind!=='keepout'&&o.topLayout?.enabled)){
   const ctx=buildingContext(roof,options.pitch,options.pitch?obstacles:[...obstacles,...parapets(roof,options.wallHeight??.32)],host),top=host.topLayout!;
@@ -419,12 +424,13 @@ export function autoLayout(roof:Footprint,obstacles:Obstacle[],options:LayoutOpt
   })}));
   const edgeDirection=options.roofEdge!==undefined?{roofEdge:undefined,azimuth:layoutAzimuth(options,roof)}:{};
   const edge=annexParapetHeight(top)>0?Math.max(top.edge,annexParapetThickness(host)):top.edge;
-  const upper=baseAutoLayout(host,ctx.objects,{...options,...edgeDirection,layoutArea:undefined,layoutAreas:hostAreas,pitch:undefined,carport:undefined,wallHeight:0,frontHeight:annexFrontHeight(top),tilt:top.tilt,edge,tableRows:Math.min(MAX_FLAT_TABLE_ROWS,options.tableRows??1),roofYaw:(options.roofYaw??0)+host.yaw,limit:limit-count},hostCasters,true);
+  const upper=baseAutoLayout(host,ctx.objects,{...options,...edgeDirection,layoutArea:undefined,layoutAreas:hostAreas,pitch:undefined,carport:undefined,wallHeight:0,frontHeight:annexFrontHeight(top),tilt:top.tilt,edge,tableRows:Math.min(MAX_FLAT_TABLE_ROWS,options.tableRows??1),roofYaw:(options.roofYaw??0)+host.yaw,limit:limit-count},hostCasters,true,trace);
   const c=Math.cos(host.yaw),s=Math.sin(host.yaw);
   for(const a of upper.arrays)arrays.push({...a,id:`top-${host.id}-${a.id}`,name:tx('{0} 顶部 {1}',host.name,a.name),hostObstacleId:host.id,x:host.x+a.x*c+a.z*s,z:host.z-a.x*s+a.z*c,azimuth:a.azimuth-host.yaw*180/Math.PI,elevation:ctx.height+(a.elevation??0),...(a.surface?{surface:{...a.surface,height:a.surface.height+ctx.height}}:{})});
   count+=upper.count;capped=capped||!!upper.capped;
  }
  if(!options.removeIsolated&&!options.excludeDetachedSingles)return {...result,arrays,count,capped};
  const retained=removeIsolatedPanels(arrays,options.excludeDetachedSingles);
+ if(count&&!retained.length)trace.isolated=true;
  return {...result,arrays:retained,count:retained.reduce((sum,array)=>sum+array.rows*array.columns,0),capped};
 }

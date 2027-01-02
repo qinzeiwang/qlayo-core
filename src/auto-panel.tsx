@@ -88,12 +88,16 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
  const pair=(label:string,icon:string,a:string,b:string,second:boolean,set:(v:boolean)=>void)=><Field icon={icon} label={label}>
   <BinaryChoice size="wide" label={label} labels={[a,b]} first={!second} onChange={first=>set(!first)}/>
  </Field>;
- let gaps:string[]=[],problem='';
+ let gaps:string[]=[],problem='',gapNote='';
  if(raised){
   try{
    const {facing,back}=raisedSides(options);
    gaps=[facing,back].map(s=>Number.isFinite(s.recommended)?s.recommended.toFixed(2):'—');
    if(!Number.isFinite(back.recommended))problem=tx('校核时段内背坡受屋脊遮挡，已跳过背坡');
+   else if(!Number.isFinite(facing.recommended))problem=tx('校核时段内迎坡受屋脊遮挡，已跳过迎坡');
+   else if(facing.daylight&&!facing.lit&&!back.lit)gapNote=tx('校核时段内两坡组件正面均无直射光，请核对朝向。');
+   else if(facing.daylight&&(!facing.lit||!back.lit))gapNote=!facing.lit?tx('校核时段内迎坡组件正面无直射光，请核对朝向。'):tx('校核时段内背坡组件正面无直射光，请核对朝向。');
+   else if(facing.daylight&&!facing.recommended&&!back.recommended)gapNote=tx('按当前朝向和校核时段，无需额外排间净距。');
   }catch(e){problem=(e as Error).message;}
  }
  const manualSpacing=options.spacingMode==='manual';
@@ -162,6 +166,7 @@ export function AutoPanel({roofId,options,roof,onChange,disabled,edge,ridgeEdge,
     {manualSpacing?<div className="layout-inline-number">{numeric('rowGap',tx('手动净距'),'gap-y','m',0,100,.1,options.rowGap??0)}</div>:<output className="layout-unit-field">{gaps[0]??'—'}<small>m</small></output>}
    </Field>}
    {raised&&!manualSpacing&&<Field icon="gap-y" label={tx('背坡净距')} mode={<span aria-hidden="true"/>}><output className="layout-unit-field">{gaps[1]??'—'}<small>m</small></output></Field>}
+   {gapNote&&!manualSpacing&&<p className="settings-note">{gapNote}</p>}
    {options.pitch&&!lightweight&&!raised&&numeric('rowGap',tx('前后组距'),'gap-y','m',0,100,.1,options.rowGap??0)}
    {numeric('gap',lightweight?tx('检修通道'):tx('左右间距'),'gap-x','m',0,20,.1,options.gap)}
   </section>

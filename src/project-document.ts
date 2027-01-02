@@ -4,7 +4,7 @@ import type {ImageOverlay} from './image-overlays';
 import {restoreProjectLocation} from './location-presets';
 import {defaultModuleCatalog,type ModuleCatalogItem} from './module-library';
 import {blankExtras,initialExtras,newBaseExtras,openExtras,saveExtras,type ProjectExtras} from './project-extras';
-import {newRoof,useRoofProject,type RoofDesign} from './roof-project';
+import {lastLayout,newRoof,useRoofProject,type RoofDesign} from './roof-project';
 import type {SavedModuleLibrary} from './saved-module-library';
 import {defaultSunSettings,type SunSettings} from './sun-position';
 import type {WorkspaceFile} from './workspace-file';
@@ -51,7 +51,7 @@ export function documentFromWorkspace(p:WorkspaceFile):ProjectDocument{
 /** The project file. */
 export function workspaceFromDocument(d:ProjectDocument):WorkspaceFile{
  return {version:3,sunSettings:d.sunSettings,imageOverlays:d.imageOverlays,moduleCatalog:d.moduleCatalog,
-  name:d.name,address:d.address,hasRegions:d.hasRegions,roofs:d.roofs.map(r=>({...r,previous:null})),activeId:d.activeId,globalEdge:d.globalEdge,globalRidgeEdge:d.globalRidgeEdge,
+  name:d.name,address:d.address,hasRegions:d.hasRegions,roofs:d.roofs.map(r=>({...r,previous:lastLayout(r)})),activeId:d.activeId,globalEdge:d.globalEdge,globalRidgeEdge:d.globalRidgeEdge,
   solarHour:d.solarHour,backgroundColor:d.backgroundColor,groundColor:d.groundColor,baseImage:d.baseImage,annexHeight:d.annexHeight,...(d.viewRotation?{viewRotation:d.viewRotation}:{}),...saveExtras(extrasOf(d),d.roofs.map(r=>r.id))};
 }
 /** Project state: one setter per core field and `setExtra` for add-on fields, plus `projectDocument` and `loadDocument` to read or replace all of it. */

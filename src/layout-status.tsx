@@ -1,7 +1,8 @@
+import {emptyLayoutHint} from './empty-layout';
 import {useId,useState} from 'react';
 import {defaultModule,type Issue,type Params} from './domain';
 import {ignoresShadows,locationNote} from './location-presets';
-import {geographicYaw,type RoofDesign} from './roof-project';
+import {geographicYaw,lastLayout,totals,type RoofDesign} from './roof-project';
 import {recommendedGap} from './solar';
 import {layoutShadowRays,shadowCheckLabel} from './shadow-check';
 import type {SunSettings} from './sun-position';
@@ -24,13 +25,16 @@ export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layo
  const noShadows=!!active.manualLayout||ignoresShadows(sunSettings);
  const [open,setOpen]=useState(false);
  const detailsId=useId();
- const stale=layoutStale&&!!(count||active.previous?.length);
+ const prior=layoutStale&&lastLayout(active);
+ if(prior)({count,capacity}=totals([{...active,arrays:prior}]));
+ const stale=layoutStale&&count>0;
+ const empty=!count&&!layoutStale&&!active.manualLayout&&emptyLayoutHint(active.emptyReason);
  const state=needsOutline?'outline':busy?'busy':error?'error':stale?'pending':issues.length?'blocked':
-  active.manualLayout?'manual':shadow?'warning':!count?'idle':'ok';
+  active.manualLayout?'manual':empty||shadow?'warning':!count?'idle':'ok';
  const title={
   outline:tx('请先标定并圈屋面'),busy:tx('正在布置'),error:tx('排布失败'),pending:tx('待更新'),
   blocked:tx('{0} 项占地冲突',issues.length),idle:layoutStale?tx('待自动布置'):tx('未布置组件'),
-  manual:tx('手动布置 · 未校核'),warning:shadow?.title,ok:tx('已完成'),
+  manual:tx('手动布置 · 未校核'),warning:empty?tx('未排入组件'):shadow?.title,ok:tx('已完成'),
  }[state];
  const locate=state==='blocked';
  const toggle=()=>setOpen(v=>!v);
@@ -51,6 +55,7 @@ export function LayoutStatus({active,arrays,sunSettings,issues,needsOutline,layo
   <div className="layout-capacity"><span>{count>0&&(stale||error)?tx('上次布置'):tx('当前区域')}</span>
    <span className="layout-count">{count} {tx('块 ·')}</span> <strong>{capacity.toFixed(1)} kWp</strong>
   </div>
+  {empty&&state==='warning'&&<p className="empty-layout-hint" role="status">{empty}</p>}
   {error&&!busy&&<p className="layout-message validation-error" role="alert">{error}</p>}
   <div id={detailsId} className="layout-checks" hidden={!open}>
    {open&&<>

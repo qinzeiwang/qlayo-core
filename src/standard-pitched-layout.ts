@@ -264,7 +264,7 @@ export function standardPitchedLayout(roof:Footprint,objects:Obstacle[],o:Layout
   if(slopeAcrossBands){
    if(p.kind==='gable'){
     if(raised){
-     const inset=direction===forward?ridge:raised.setback;
+     const inset=direction===forward?raised.facingSetback:raised.setback;
      bands=makeBands(workMid+direction*inset,direction===1?workHi-o.edge:workLo+o.edge,direction===1?1:-1);
     }else bands=[...makeBands(workMid-ridge,workLo+o.edge,-1),...makeBands(workMid+ridge,workHi-o.edge,1)];
    }else{

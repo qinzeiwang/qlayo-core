@@ -19,6 +19,7 @@ export type RoofDesign = {
   roof:import("./polygon").Footprint; moduleId?:string; useProjectDefaultModule?:boolean; moduleSpec:ModuleSpec; layoutOptions:LayoutOptions;
   wallHeight:number; obstacles:Obstacle[]; arrays:PVArray[];
   manualLayout?:boolean;
+  emptyReason?:import('./empty-layout').EmptyReason;
   layoutSignature:string; layoutMessage:string; previous:PVArray[]|null;
 };
 export const newRoof = (name=tx('屋面 1')):RoofDesign => ({id:newId(),name,x:0,z:0,yaw:0,roof:{...defaultRoof},moduleId:standardModuleId,moduleSpec:{...defaultModule},layoutOptions:{portrait:true,tilt:20,edge:.5,gap:1,maxColumns:18,tableRows:1,spacingMode:'solar',rowGap:0},flatHeight:20,wallHeight:1.2,obstacles:[],arrays:[],layoutSignature:'',layoutMessage:'',previous:null});
@@ -52,6 +53,14 @@ export function projectBounds(roofs:RoofDesign[]) {
  if(!points.length)return {x:0,z:0,width:0,depth:0};
  const xs=points.map(p=>p.x),zs=points.map(p=>p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs);
  return {x:(minX+maxX)/2,z:(minZ+maxZ)/2,width:maxX-minX,depth:maxZ-minZ};
+}
+// An invalidated layout remains available for reporting only, never for rendering or shading.
+export function lastLayout(r:RoofDesign){
+ return !r.arrays.length&&!r.layoutSignature&&!r.manualLayout&&r.previous?.length?r.previous:null;
+}
+export function reportedRoof(r:RoofDesign):RoofDesign{
+ const arrays=lastLayout(r);
+ return arrays?{...r,arrays}:r;
 }
 export function totals(roofs:RoofDesign[]) {return roofs.reduce((s,r)=>{for(const a of r.arrays){s.count+=a.rows*a.columns;s.capacity+=a.rows*a.columns*(a.module??defaultModule).power/1000;}return s;},{count:0,capacity:0});}
 export function useRoofProject(initialRoof:()=>RoofDesign=newRoof){

@@ -4,7 +4,7 @@ import {footprintArea,signedArea} from './polygon';
 import {panelOrientation,projectStatistics} from './project-statistics';
 import {defaultModule,type PVArray} from './domain';
 import {canopyAreaOnRoof,roofCanopyName} from './roof-canopy';
-import type {RoofDesign} from './roof-project';
+import {reportedRoof,type RoofDesign} from './roof-project';
 import {Icon} from './workbench-ui';
 import {useDialog} from './use-dialog';
 import {tx} from './i18n';
@@ -29,7 +29,7 @@ function summarize(rows:Row[]):Metrics{
 
 export function LayoutReport({name,roofs,pending,onClose,reportFormat,nextStep,review}:{review?:{regions:Pick<RoofDesign,"id">[];open:(id:string)=>void};nextStep?:ReactNode;name:string;roofs:RoofDesign[];pending:string[];onClose:()=>void;reportFormat?:LayoutReportFormat}){
  useDialog('.layout-report-dialog',true,onClose);
- const activeRoofs=roofs.filter(r=>!r.shadingOnly);
+ const activeRoofs=roofs.filter(r=>!r.shadingOnly).map(reportedRoof);
  const regionMetrics=(roof:RoofDesign,arrays:PVArray[],area:number):RegionMetrics=>{
   let count=0,capacity=0,moduleArea=0;
   for(const a of arrays){
@@ -90,7 +90,7 @@ export function LayoutReport({name,roofs,pending,onClose,reportFormat,nextStep,r
      <thead><tr><th scope="col">{tx('区域名称')}</th>{columns.map(c=><th scope="col" key={c.key}>{c.label}<small>{c.unit}</small></th>)}{summary&&<th scope="col">{summary.label}<small>{summary.unit}</small></th>}{detail&&<th scope="col">{detail.label}</th>}</tr></thead>
      {groups.map(group=><tbody key={group.label}>
       {groups.length>1&&<tr className="layout-report-subtotal"><th scope="row">{group.label}</th>{cells(summarize(group.rows))}</tr>}
-      {group.rows.map(r=><Fragment key={r.id}><tr><th scope="row">{r.name}<small>{r.type}</small>{review?.regions.some(item=>item.id===r.id)&&<button type="button" className="report-review" onClick={()=>review.open(r.id)}>{tx('去布置')}</button>}</th>{cells(r,r.extra)}</tr>
+      {group.rows.map(r=><Fragment key={r.id}><tr><th scope="row">{r.name}<small>{r.type}{!r.count?tx(' · 未布置'):pending.includes(r.name)?tx(' · 上次布置'):''}</small>{review?.regions.some(item=>item.id===r.id)&&<button type="button" className="report-review" onClick={()=>review.open(r.id)}>{tx('去布置')}</button>}</th>{cells(r,r.extra)}</tr>
        {r.details.map(item=><tr className="layout-report-detail" key={item.name}><th scope="row">{item.name}</th>{cells(item.metrics,item.metrics.extra)}</tr>)}
       </Fragment>)}
      </tbody>)}

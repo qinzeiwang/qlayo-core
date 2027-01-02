@@ -222,9 +222,9 @@ function LayoutImageMenu({mode,viewRotation,disabled,siteId,hasBase,baseVisible,
  </div>;
 }
 
-export function CanvasOverview({total,regionCount}:{total:{count:number;capacity:number};regionCount:number}){
- return <div className="kpi-pill" title={tx('总装机量')+' · '+regionCount+' '+tx('个区域')}>
-   <span className="kpi-scope">{tx('全项目')}</span>
+export function CanvasOverview({total,regionCount,pending}:{pending?:boolean;total:{count:number;capacity:number};regionCount:number}){
+ return <div className="kpi-pill" title={(pending?tx('全项目 · 含待更新区域上次布置'):tx('总装机量'))+' · '+regionCount+' '+tx('个区域')}>
+   <span className="kpi-scope">{pending?tx('待更新'):tx('全项目')}</span>
    <span className="kpi-item"><strong>{total.capacity.toFixed(1)}</strong><span>kWp</span></span>
    <span className="kpi-sep" aria-hidden="true"/>
    <span className="kpi-item"><strong>{total.count}</strong><span>{tx('块')}</span></span>

@@ -70,6 +70,21 @@ export function layoutRoof(roof:RoofDesign,options:LayoutOptions,neighbors:reado
   return overlaps(rect,host)?[{...rect,id:source.id+'/'+a.id,name:a.name,height:0,kind:'keepout' as const}]:[];
  }));
  const remaining=(options.limit??MAX_PROJECT_PANELS)-count;
- const standard=autoLayout(roof.roof,[...roof.obstacles,...reserved,...adjacent],{...options,roofYaw:roof.canopyZones?.length?geographicYaw(roof):options.roofYaw,limit:remaining},[...neighbors,...roofCanopyShadows(raised)]);
- return {...standard,arrays:[...raised,...standard.arrays],count:count+standard.count,capped:standard.capped||capped};
+ const objects=[...roof.obstacles,...reserved,...adjacent];
+ const rules={...options,roofYaw:roof.canopyZones?.length?geographicYaw(roof):options.roofYaw,limit:remaining};
+ const sources=[...neighbors,...roofCanopyShadows(raised)];
+ const trace={shadow:false,isolated:false};
+ const standard=autoLayout(roof.roof,objects,rules,sources,trace);
+ const result={...standard,arrays:[...raised,...standard.arrays],count:count+standard.count,capped:standard.capped||capped};
+ // Only diagnose a failed search. Relaxed probes never become installed panels.
+ const reason=():import('./empty-layout').EmptyReason=>{
+  if(result.capped||!remaining)return 'limit';
+  if(trace.isolated)return 'isolated';
+  if(trace.shadow)return 'shadow';
+  if((rules.edge||rules.ridgeEdge)&&autoLayout(roof.roof,objects,{...rules,edge:0,ridgeEdge:0},sources).count)return 'edge';
+  if(rules.layoutAreaEnabled)return 'area';
+  if(objects.length)return 'obstacle';
+  return 'size';
+ };
+ return {...result,emptyReason:result.count?undefined:reason()};
 }
