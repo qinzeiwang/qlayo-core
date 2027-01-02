@@ -1,10 +1,11 @@
+import {hipFace,validHip,type HipRidge} from './hip-roof';
 import {polygonContains,type Footprint} from './polygon';
 import { MAX_PROJECT_PANELS } from './project-limits';
 import { hitsShadow, type ShadowZone } from './shadow-zones';
 import { corners, initial, overlaps, validModule, type Params, type PVArray, type Obstacle, type ModuleSpec } from './domain';
 import {tx} from './i18n';
 export type GableSpan={start:number;end:number;percent:number};
-export type RoofPitch={kind:'single'|'gable';axis:'x'|'z';high:1|-1;percent:number;eave:number;spans?:GableSpan[]};
+export type RoofPitch={kind:'single'|'gable'|'hip';ridge?:HipRidge;axis:'x'|'z';high:1|-1;percent:number;eave:number;spans?:GableSpan[]};
 export const defaultPitch:RoofPitch={kind:'single',axis:'z',high:-1,percent:15,eave:3.5};
 export const lightModule:ModuleSpec={kind:"lightweight",length:2.26,width:1.2,power:560,gap:.02};
 export const MIN_GABLE_SPAN=1;
@@ -61,7 +62,8 @@ export function rescaleGableSpans(spans:readonly GableSpan[],oldTotal:number,new
  return merged;
 }
 export function validPitch(p:RoofPitch,roof?:{width:number;depth:number}){
- if(!(p&&['single','gable'].includes(p.kind)&&['x','z'].includes(p.axis)&&[1,-1].includes(p.high)&&Number.isFinite(p.percent)&&p.percent>=0&&p.percent<=100&&Number.isFinite(p.eave)&&p.eave>=1&&p.eave<=100))return false;
+ if(!(p&&['single','gable','hip'].includes(p.kind)&&['x','z'].includes(p.axis)&&[1,-1].includes(p.high)&&Number.isFinite(p.percent)&&p.percent>=0&&p.percent<=100&&Number.isFinite(p.eave)&&p.eave>=1&&p.eave<=100))return false;
+ if(p.kind==='hip')return validHip(p,roof);
  if(p.spans===undefined)return true;
  if(p.kind!=='gable'||!Array.isArray(p.spans)||p.spans.length<1||p.spans.length>20)return false;
  for(let i=0;i<p.spans.length;i++){
@@ -81,17 +83,27 @@ export function findGableSpan(roof:{width:number;depth:number},p:RoofPitch,t:num
  return spans[spans.length-1];
 }
 export function roofHeight(roof:Size,p:RoofPitch,x:number,z:number){
+ if(p.kind==='hip'){
+  const face=hipFace(roof,p,{x,z});
+  return p.eave-3.5+face.slope*face.distance({x,z});
+ }
  const span=p.axis==='x'?roof.width:roof.depth,t=p.axis==='x'?x:z;
  if(p.kind==='single')return p.eave-3.5+(span/2+p.high*t)*p.percent/100;
  const s=findGableSpan(roof,p,t),mid=(s.start+s.end)/2,half=(s.end-s.start)/2;
  return p.eave-3.5+(half-Math.abs(t-mid))*s.percent/100;
 }
 export function maxRoofHeight(roof:Size,p:RoofPitch){
+ if(p.kind==='hip')return p.eave-3.5+p.ridge!.rise;
  const span=p.axis==='x'?roof.width:roof.depth;
  if(p.kind==='single')return p.eave-3.5+span*p.percent/100;
  return Math.max(...gableSpans(roof,p).map(s=>p.eave-3.5+((s.end-s.start)/2)*s.percent/100));
 }
-export function roofGradient(p:RoofPitch,x:number,z:number){
+export function roofGradient(p:RoofPitch,x:number,z:number,roof?:Size){
+ if(p.kind==='hip'){
+  if(!roof)throw Error('Hip roof dimensions required');
+  const {sx,sz}=hipFace(roof,p,{x,z});
+  return {sx,sz};
+ }
  const t=p.axis==='x'?x:z;
  if(p.kind==='single'){const s=p.high*p.percent/100;return {sx:p.axis==='x'?s:0,sz:p.axis==='z'?s:0};}
  let mid=0,percent=p.percent;

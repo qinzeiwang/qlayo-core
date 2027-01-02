@@ -4,12 +4,13 @@ type Props=Omit<ComponentPropsWithoutRef<'input'>,'type'|'value'|'defaultValue'>
  value:number|string;
  allowEmpty?:boolean;
  keepDraftOnBlur?:boolean;
+ onRevert?:()=>void;
 };
 
 const formatNumeric=(value:number|string)=>value===''||value===null||value===undefined?'':String(value);
 
 /** Keep the DOM text and caret intact while typing (including partial signs and decimals), and resync on blur or external value changes. */
-export function NumericInput({value,allowEmpty=false,keepDraftOnBlur=false,onChange,onBlur,onFocus,onKeyDown,onWheel,...props}:Props){
+export function NumericInput({value,allowEmpty=false,keepDraftOnBlur=false,onRevert,onChange,onBlur,onFocus,onKeyDown,onWheel,...props}:Props){
  const ref=useRef<HTMLInputElement>(null);
  const focused=useRef(false);
  const ownChange=useRef(false);
@@ -53,6 +54,7 @@ export function NumericInput({value,allowEmpty=false,keepDraftOnBlur=false,onCha
    if(event.key==='Escape'){
     event.preventDefault();
     event.stopPropagation();
+    onRevert?.();
     event.currentTarget.value=text;
     event.currentTarget.blur();
     onKeyDown?.(event);

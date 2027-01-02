@@ -1,11 +1,13 @@
 import type {CSSProperties} from 'react';
 import {canvasStyle,planElementColours} from './canvas-style';
+import {canvasColours,useColourBlind} from './colour-vision';
 import './canvas-overlay.css';
 import {tx} from './i18n';
 
 export function CanvasLegend(){
  const {annex,obstacle,keepout}=planElementColours;
  const colours={
+  '--legend-conflict':canvasColours(useColourBlind()).conflictFill,
   '--legend-annex-fill':annex.fill,'--legend-annex-edge':annex.edge,
   '--legend-obstacle-fill':obstacle.fill,'--legend-obstacle-edge':obstacle.edge,
   '--legend-keepout-fill':keepout.fill,'--legend-keepout-edge':keepout.edge,
@@ -14,12 +16,8 @@ export function CanvasLegend(){
   '--legend-shading-fill':canvasStyle.planShadingRoof,'--legend-shading-edge':canvasStyle.planShadingEdge,
  } as CSSProperties;
  return <div className="canvas-bottom-legend" style={colours} aria-label={tx('图例')}>
-   <span><i className="leg-dot leg-panel" aria-hidden="true"/>{tx('光伏组件')}</span>
-   <span><i className="leg-dot leg-annex" aria-hidden="true"/>{tx('附属建筑')}</span>
-   <span><i className="leg-dot leg-obstacle" aria-hidden="true"/>{tx('障碍物')}</span>
-   <span><i className="leg-dot leg-keepout" aria-hidden="true"/>{tx('禁布区')}</span>
-   <span><i className="leg-dot leg-shading" aria-hidden="true"/>{tx('障碍建筑')}</span>
-   <details className="canvas-legend">
+   <details className="canvas-legend" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;}}
+    onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();e.currentTarget.open=false;}}}>
     <summary>{tx('图例')}</summary>
     <ul>{legend.map(([name,swatch])=><li key={name}><i className={'swatch '+swatch} aria-hidden="true"/>{name}</li>)}</ul>
    </details>

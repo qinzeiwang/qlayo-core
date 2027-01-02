@@ -8,7 +8,6 @@ import {layoutShadowRays} from './shadow-check';
 import {solarCanopyLayout} from './solar-canopy';
 import {corners,type Obstacle} from './domain';
 import {polygonContains} from './polygon';
-import {tx} from './i18n';
 
 export function layoutRoof(roof:RoofDesign,options:LayoutOptions,neighbors:readonly ShadowCaster[]){
  const zones=roof.canopyZones;

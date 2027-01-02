@@ -39,3 +39,9 @@
  .layout-report-table tr{break-inside:avoid}
  .layout-report-subtotal{print-color-adjust:exact;break-after:avoid}
 }
+
+.layout-report-actions .icon-button:has(span){display:flex;gap:6px;width:auto;padding:0 8px;font:var(--pv-label)}
+
+.report-review{border:0;padding:0;background:transparent;color:var(--pv-status-info);min-height:24px;font:var(--pv-caption)}
+.report-review:hover{text-decoration:underline}
+@media print{.report-review{display:none}}

@@ -1,8 +1,10 @@
+import {NameProperty} from './name-property';
+import {AnnexTopFields} from './annex-top-fields';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {annexParapetHeight,type AnnexTop,type Obstacle,type ArrayGrid} from './domain';
+import {annexFrontHeight,annexParapetHeight,type AnnexTop,type Obstacle,type ArrayGrid} from './domain';
 import {Icon} from './workbench-ui';
 import {NumberProperty} from './number-property';
-import {ElementPropertyCard} from './element-property-card';
+import {ArrayDirection,ElementPropertyCard} from './element-property-card';
 import {MAX_PATTERN} from './area-tools';
 import {tx} from './i18n';
 
@@ -27,6 +29,7 @@ type DraftValues={
  height:number;
  heightEdited:boolean;
  topEnabled:boolean;
+ frontHeight:number;
  topTilt:number;
  topEdge:number;
  parapetHeight:number;
@@ -40,6 +43,7 @@ function makeDraft(targets:Obstacle[]):DraftValues{
   height:first.height,
   heightEdited:false,
   topEnabled:first.topLayout?.enabled??false,
+  frontHeight:annexFrontHeight(first.topLayout),
   topTilt:first.topLayout?.tilt??10,
   topEdge:first.topLayout?.edge??.5,
   parapetHeight:annexParapetHeight(first.topLayout),
@@ -59,7 +63,7 @@ type EditorFormProps={
  onUngroup?:()=>void;
  onDelete:()=>void;
  onPreview:(preview:ElementArrayPreview|null)=>void;
- onCommit:(draft:DraftValues,patch:NonNullable<ElementArraySpec['properties']>,array?:ElementArraySpec)=>void;
+ onCommit:(draft:DraftValues,patch:NonNullable<ElementArraySpec['properties']>,array?:ElementArraySpec)=>boolean;
 };
 
 /** Draft fields for the row-anchored property card; changes apply only on confirmation. */
@@ -87,10 +91,10 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
   if(single&&!draft.applyWholeGroup&&name&&name!==single.name)result.name=name;
   if(hasHeight&&(draft.heightEdited||draft.applyWholeGroup))result.height=draft.height;
   if(single?.topLayout){
-   const {topEnabled,topTilt,topEdge,parapetHeight}=draft;
+   const {frontHeight,topEnabled,topTilt,topEdge,parapetHeight}=draft;
    const previous=single.topLayout;
-   if(topEnabled!==previous.enabled||topTilt!==previous.tilt||topEdge!==previous.edge||parapetHeight!==annexParapetHeight(previous)){
-    result.topLayout={enabled:topEnabled,tilt:topTilt,edge:topEdge,parapetHeight};
+   if(frontHeight!==annexFrontHeight(previous)||topEnabled!==previous.enabled||topTilt!==previous.tilt||topEdge!==previous.edge||parapetHeight!==annexParapetHeight(previous)){
+    result.topLayout={frontHeight,enabled:topEnabled,tilt:topTilt,edge:topEdge,parapetHeight};
    }
   }
   return result;
@@ -106,24 +110,11 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
  },[arraySpec,targetId,roofId,valid,onPreview]);
 
  const body=<div className="element-editor-fields">
-  {single?(
-   <div className="property-row property-row-text element-edit-name">
-    <Icon name="edit"/><span className="property-spacer">{tx('名称')}</span>
-    <input data-1p-ignore="true" aria-label={tx('要素名称')} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})} placeholder={tx('要素名称')}/>
-   </div>
-  ):null}
+  {single&&<NameProperty label={tx('要素名称')} value={draft.name} onChange={name=>setDraft({...draft,name})} placeholder={tx('要素名称')}/>}
   {elevated.length>0&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={0.2} max={30} step={0.1} value={draft.height} onChange={height=>setDraft({...draft,height,heightEdited:true})}/>}
-  {single?.topLayout&&<NumberProperty textLabel={tx('女儿墙高度')} label={tx('女儿墙高度 m')} icon="wall" unit="m" min={0} max={5} step={.05} value={draft.parapetHeight} onChange={parapetHeight=>setDraft({...draft,parapetHeight})}/>}
-  {single?.topLayout&&<div className="element-top-fields">
-   <label className="building-top-toggle">
-    <span>{tx('顶部布置组件')}</span>
-    <input type="checkbox" checked={draft.topEnabled} onChange={e=>setDraft({...draft,topEnabled:e.target.checked})}/>
-   </label>
-   {draft.topEnabled&&<>
-    <NumberProperty textLabel={tx('倾角')} label={tx('顶部倾角 °')} icon="slope" unit="°" min={0} max={60} step={1} value={draft.topTilt} onChange={topTilt=>setDraft({...draft,topTilt})}/>
-    <NumberProperty textLabel={tx('间距')} label={tx('顶部边距 m')} icon="gap-x" unit="m" min={0} max={20} step={0.1} value={draft.topEdge} onChange={topEdge=>setDraft({...draft,topEdge})}/>
-   </>}
-  </div>}
+  {single?.topLayout&&<AnnexTopFields top={{enabled:draft.topEnabled,tilt:draft.topTilt,edge:draft.topEdge,frontHeight:draft.frontHeight,parapetHeight:draft.parapetHeight}}
+   onChange={patch=>setDraft(prev=>({...prev,topEnabled:patch.enabled??prev.topEnabled,topTilt:patch.tilt??prev.topTilt,
+    topEdge:patch.edge??prev.topEdge,frontHeight:patch.frontHeight??prev.frontHeight,parapetHeight:patch.parapetHeight??prev.parapetHeight}))}/>}
   {isSingleMember&&groupInfo&&elevated.length>0&&(
    <label className="building-top-toggle">
     <span>{tx('同步整组高度')}</span>
@@ -134,11 +125,10 @@ function ElementEditorForm({anchor,roofId,targets,groupInfo,isWholeGroup,isSingl
    <p className="object-outline-hint">{tx('高度仅应用到非禁布要素')}</p>
   )}
   {arrayAllowed&&<details className="element-array-section" open={arrayExpanded} onToggle={event=>setArrayExpanded(event.currentTarget.open)}>
-   <summary><span>{tx('阵列')}</span><Icon name={arrayExpanded?'chevron':'chevron-right'}/></summary>
+   <summary><span>{tx('阵列')}</span><Icon name="chevron"/></summary>
    <div className="array-dialog-fields">
-    <div className="array-axis-seg seg-track" role="group" aria-label={tx('阵列方向')}>
-     {(['roof','element'] as const).map(basis=><button key={basis} type="button" className="seg-btn" aria-pressed={array.grid.basis===basis} onClick={()=>setArray({...array,grid:{...array.grid,basis}})}>{basis==='roof'?tx('沿屋面'):tx('沿法向')}</button>)}
-    </div>
+    <ArrayDirection labels={[tx('沿屋面'),tx('沿法向')]} first={array.grid.basis==='roof'}
+     onChange={roof=>setArray({...array,grid:{...array.grid,basis:roof?'roof':'element'}})}/>
     {(['columns','rows'] as const).map((key,i)=><div key={key}>
      <strong>{i?tx('方向 2'):tx('方向 1')}</strong>
      <NumberProperty textLabel={tx('数量')} label={i?tx('方向 2 数量'):tx('方向 1 数量')} icon="count" unit={tx('个')} min={1} max={MAX_PATTERN+1} step={1} value={array.grid[key]} onChange={count=>setArray({...array,grid:{...array.grid,[key]:count}})}/>
@@ -222,6 +212,16 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
  },[selection,items,groupsById]);
 
  const flatIds=useMemo(()=>entries.flatMap(e=>e.kind==='group'?e.members.map(m=>m.id):[e.item.id]),[entries]);
+ const primary=selection[0];
+ useEffect(()=>{
+  if(!primary||editorOpen)return;
+  const frame=requestAnimationFrame(()=>{
+   const row=Array.from(listHost.current?.querySelectorAll<HTMLElement>('[aria-selected=true][data-object-id]')??[])
+    .find(el=>el.dataset.objectId===primary);
+   row?.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
+  return ()=>cancelAnimationFrame(frame);
+ },[primary,editorOpen,expanded]);
  const selectedItems=items.filter(o=>selection.includes(o.id));
  const single=selectedItems.length===1?selectedItems[0]:undefined;
 
@@ -283,7 +283,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
  const title=canopy?tx('区域要素'):tx('屋面要素');
  return <section ref={listHost} className="element-section element-browser">
   <div className="element-heading" data-drawing-anchor="elements">
-   <h2>{title}{items.length>0&&<span> · {items.length}</span>}</h2>
+   <h2>{selectedItems.length>1?tx('已选 {0} 个要素',selectedItems.length):<>{title}{items.length>0&&<span> · {items.length}</span>}</>}</h2>
    <div className="quick-add" aria-label={title}>
     {addKinds.filter(kind=>!canopy||kind!=='building').map(k=>{
      const [icon,label]=addMeta[k];
@@ -296,8 +296,12 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
 
   {creation?<section className="element-object-draft" aria-label={creation.editing?tx('修改轮廓'):creation.draft.kind==='keepout'?tx('新建禁布区'):creation.draft.topLayout?tx('新建附属建筑'):tx('新建障碍物')}>
    <h3>{creation.editing?tx('修改轮廓'):creation.draft.kind==='keepout'?tx('新建禁布区'):creation.draft.topLayout?tx('新建附属建筑'):tx('新建障碍物')}</h3>
-   <div className="property-row property-row-text"><Icon name="edit"/><span className="property-spacer">{tx('名称')}</span><input data-1p-ignore="true" aria-label={tx('要素名称')} value={creation.draft.name} onChange={event=>creation.onChange({...creation.draft,name:event.target.value})}/></div>
+   <NameProperty label={tx('要素名称')} value={creation.draft.name} onChange={name=>creation.onChange({...creation.draft,name})}/>
    {creation.draft.kind!=='keepout'&&<NumberProperty textLabel={tx('高度')} label={tx('要素高度 m')} icon="height" unit="m" min={.2} max={30} step={.1} value={creation.draft.height} onChange={height=>creation.onChange({...creation.draft,height})}/>}
+   {creation.draft.topLayout&&<AnnexTopFields top={creation.draft.topLayout} onChange={patch=>{
+    const {draft}=creation;
+    if(draft.topLayout)creation.onChange({...draft,topLayout:{...draft.topLayout,...patch}});
+   }}/>}
   </section>:<>
   <div className="element-list" role="listbox" aria-label={title} aria-multiselectable="true">
    {entries.map(entry=>{
@@ -324,7 +328,7 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
       onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();pickIds(memberIds,firstIdx,e);}}}>
       <button type="button" className="group-chevron" aria-label={isOpen?tx('收起分组'):tx('展开分组')} aria-expanded={isOpen}
        onClick={e=>{e.stopPropagation();setExpanded(prev=>({...prev,[groupId]:!isOpen}));}}>
-       <Icon name={isOpen?'chevron':'chevron-right'}/>
+       <Icon name="chevron"/>
       </button>
       <Icon name={elementIcon(ek)}/>
       <span title={name}>{name}</span>
@@ -368,9 +372,10 @@ export function ElementList({editRequest,onEditRequestHandled,creation,canopy=fa
      const ids=isSingleMember&&draft.applyWholeGroup&&activeGroup?activeGroup.members.map(m=>m.id):selection;
      if(array&&canArray){
       const targetId=activeGroup?activeGroup.members[0].id:single!.id;
-      if(!onApplyArray(targetId,array))return;
+      if(!onApplyArray(targetId,array))return false;
      }else if(Object.keys(patch).length)onApplyEdit(ids,patch);
      setEditorOpen(false);
+     return true;
     }}
    />
   )}

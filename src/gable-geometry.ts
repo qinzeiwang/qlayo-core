@@ -1,3 +1,4 @@
+import {hipFaces,hipLines} from './hip-roof';
 import {ShapeUtils,Vector2} from 'three';
 import {corners,type Point} from './domain';
 import {insetRoof} from './flat-roof-shell';
@@ -42,6 +43,9 @@ export type GableSlopeTriangle={
  * triangle into planar half-slope strips [start, mid] and [mid, end].
  */
 export function gableSlopeTriangles(roof:Footprint,pitch:RoofPitch,insetParapet=false):GableSlopeTriangle[]{
+ if(pitch.kind==='hip')return hipFaces(roof,pitch).flatMap(f=>f.points.slice(2).map((point,i):GableSlopeTriangle=>({
+  triangle:[f.left,f.points[i+1],point],spanIndex:f.i,side:f.i<2?-1:1,percent:f.slope*100,
+ })));
  const outer=gableOuterLoop(roof);
  const deck=insetParapet?insetRoof(outer,.2).inner:outer;
  const faces=ShapeUtils.triangulateShape(deck.map(p=>new Vector2(p.x,p.z)),[]);
@@ -101,6 +105,7 @@ export function clipLineToPolygon(poly:readonly Point[],axis:'x'|'z',coord:numbe
 
 /** Clipped 2D ridge lines and interior gutter/cut lines for any rectangular, polygonal, or multi-span gable roof. */
 export function gablePlanLines(roof:Footprint,pitch:RoofPitch){
+ if(pitch.kind==='hip')return {ridges:hipLines(roof,pitch),gutters:[] as [Point,Point][]};
  const outer=gableOuterLoop(roof);
  const spans=gableSpans(roof,pitch);
  const ridges:[Point,Point][]=[];
@@ -125,8 +130,8 @@ export function gablePlanLines(roof:Footprint,pitch:RoofPitch){
  return {ridges,gutters};
 }
 
-function gableBreakpoints(roof:Footprint,pitch:RoofPitch){
- if(pitch.kind==='single')return [];
+export function gableBreakpoints(roof:Footprint,pitch:RoofPitch){
+ if(pitch.kind!=='gable')return [];
  const values:number[]=[];
  for(const s of gableSpans(roof,pitch)){
   values.push(s.start,(s.start+s.end)/2,s.end);
@@ -135,7 +140,7 @@ function gableBreakpoints(roof:Footprint,pitch:RoofPitch){
  return values.filter((v,i)=>!i||v-values[i-1]>1e-6);
 }
 
-function splitEdgeAtBreakpoints(a:Point,b:Point,axis:'x'|'z',breaks:readonly number[]):Point[]{
+export function splitEdgeAtBreakpoints(a:Point,b:Point,axis:'x'|'z',breaks:readonly number[]):Point[]{
  const va=a[axis],vb=b[axis],dv=vb-va;
  if(Math.abs(dv)<1e-8)return [a,b];
  const ts=[0,1];
@@ -151,7 +156,7 @@ function splitEdgeAtBreakpoints(a:Point,b:Point,axis:'x'|'z',breaks:readonly num
  * Watertight 3D shell for polygonal gable roofs and multi-span connected gable roofs,
  * supporting both plain eaves (wallHeight = 0) and outer-perimeter parapets (wallHeight > 0).
  */
-export function gableCustomShell(roof:Footprint,pitch:RoofPitch,wallHeight:number){
+export function gableCustomShell(roof:Footprint,pitch:RoofPitch,wallHeight:number,withFactoryFacade=false){
  const outer=gableOuterLoop(roof);
  const hasParapet=wallHeight>0;
  const {inner}=hasParapet?insetRoof(outer,.2):{inner:outer};
@@ -187,6 +192,7 @@ export function gableCustomShell(roof:Footprint,pitch:RoofPitch,wallHeight:numbe
   pushUv(a,b,c,flip);
  }
 
+ const slopePositionCount=top.length;
  // 2. Bottom cap on ground.
  const bottomFaces=ShapeUtils.triangulateShape(outer.map(p=>new Vector2(p.x,p.z)),[]);
  for(const f of bottomFaces){
@@ -199,7 +205,14 @@ export function gableCustomShell(roof:Footprint,pitch:RoofPitch,wallHeight:numbe
  if(hasParapet){
   for(let i=0;i<outer.length;i++){
    const a=outer[i],b=outer[(i+1)%outer.length];
-   pushQuad(walls,[a.x,GROUND,a.z],[b.x,GROUND,b.z],[b.x,copingHeight,b.z],[a.x,copingHeight,a.z]);
+   // The factory facade already supplies walls and recessed openings up to the pitched roof.
+   const edge=withFactoryFacade?splitEdgeAtBreakpoints(a,b,axis,breaks):[a,b];
+   for(let j=1;j<edge.length;j++){
+    const p=edge[j-1],q=edge[j];
+    const py=withFactoryFacade?roofHeight(roof,pitch,p.x,p.z):GROUND;
+    const qy=withFactoryFacade?roofHeight(roof,pitch,q.x,q.z):GROUND;
+    pushQuad(walls,[p.x,py,p.z],[q.x,qy,q.z],[q.x,copingHeight,q.z],[p.x,copingHeight,p.z]);
+   }
   }
   const copingPts=[...outer,...inner];
   const copingFaces=ShapeUtils.triangulateShape(outer.map(p=>new Vector2(p.x,p.z)),[inner.map(p=>new Vector2(p.x,p.z))]);
@@ -224,7 +237,7 @@ export function gableCustomShell(roof:Footprint,pitch:RoofPitch,wallHeight:numbe
    }
   }
  }
- return {top,walls,uv,length:lengthSize,span:spanSize};
+ return {top,walls,uv,slopePositionCount,length:lengthSize,span:spanSize};
 }
 
 /** Self-shadow prisms for multi-span gable roofs so a taller span shades neighboring lower spans. */
@@ -242,7 +255,7 @@ export function gableSelfShadowCasters(roof:Footprint,pitch:RoofPitch,name:strin
 
 /** Exact total sloped surface area across all spans of a rectangular, polygonal, or multi-span gable roof. */
 export function gableSlopeArea(roof:Footprint,pitch:RoofPitch):number{
- if(pitch.kind!=='gable')return 0;
+ if(pitch.kind==='single')return 0;
  let total=0;
  for(const {triangle:[a,b,c],percent} of gableSlopeTriangles(roof,pitch,false)){
   const planArea=Math.abs(cross(a,b,c))/2;

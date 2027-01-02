@@ -1,3 +1,4 @@
+import {SegmentedControl,Segment} from './segmented-control';
 import {tx} from './i18n';
 import {MIN_CANOPY_HEIGHT} from './canopy-plan';
 import {NumberProperty} from './number-property';
@@ -30,30 +31,30 @@ function CanopyProperties({region,carport,disabled=false,onChange}:Props){
  return <>
   <div className="property-row">
    <Icon name="solar-canopy"/><span className="property-spacer">{tx('棚顶类型')}</span>
-   <div className="seg-track edge-options" role="group" aria-label={tx('棚顶类型')}>
-    {[false,true].map(double=><button type="button" key={String(double)} className="seg-btn" disabled={disabled}
-     aria-pressed={carport.double===double} onClick={()=>onChange({carport:{...carport,double,canopy:double?c:{...c,ridgeFraction:undefined}}})}>{double?tx('双坡'):tx('单坡')}</button>)}
-   </div>
+   <SegmentedControl size="short" className="edge-options" label={tx('棚顶类型')}>
+    {[false,true].map(double=><Segment key={String(double)} disabled={disabled}
+     selected={carport.double===double} onClick={()=>onChange({carport:{...carport,double,canopy:double?c:{...c,ridgeFraction:undefined}}})}>{double?tx('双坡'):tx('单坡')}</Segment>)}
+   </SegmentedControl>
   </div>
   {carport.double&&<div className="property-row">
    <Icon name="layout-ridge"/><span className="property-spacer">{tx('屋脊位置')}</span>
-   <div className="seg-track edge-options" role="group" aria-label={tx('屋脊位置')}>
-    <button type="button" className="seg-btn" disabled={disabled} aria-pressed={!customRidge} onClick={()=>update({ridgeFraction:undefined})}>{tx('居中')}</button>
-    <button type="button" className="seg-btn" disabled={disabled} aria-pressed={customRidge}
-     onClick={()=>{if(!customRidge)update({ridgeFraction:.5,heightMode:'heights',highHeight:Math.min(MAX_CANOPY_HIGH_HEIGHT,profile.high)});}}>{tx('自定义')}</button>
-   </div>
+   <SegmentedControl size="regular" className="edge-options" label={tx('屋脊位置')}>
+    <Segment disabled={disabled} selected={!customRidge} onClick={()=>update({ridgeFraction:undefined})}>{tx('居中')}</Segment>
+    <Segment disabled={disabled} selected={customRidge}
+     onClick={()=>{if(!customRidge)update({ridgeFraction:.5,heightMode:'heights',highHeight:Math.min(MAX_CANOPY_HIGH_HEIGHT,profile.high)});}}>{tx('自定义')}</Segment>
+   </SegmentedControl>
   </div>}
   {customRidge&&<NumberProperty textLabel={tx('屋脊位置比例')} label={tx('屋脊位置比例 %')} icon="layout-ridge" unit="%" min={1} max={99} step={1}
    hint={tx('从坡向参考边起算，占棚面进深的比例')} disabled={disabled} commitOnBlur value={displayValue(c.ridgeFraction!*100)}
    onChange={value=>update({ridgeFraction:value/100})}/>}
   {!customRidge&&<div className="property-row">
    <Icon name="slope"/><span className="property-spacer">{tx('坡度控制')}</span>
-   <div className="seg-track edge-options" role="group" aria-label={tx('坡度控制')}>
-    <button type="button" className="seg-btn" disabled={disabled} aria-pressed={!byHeight}
-     onClick={()=>update({heightMode:'angle',angle:Math.min(MAX_CANOPY_ANGLE,profile.angle)})}>{tx('倾角')}</button>
-    <button type="button" className="seg-btn" disabled={disabled} aria-pressed={byHeight}
-     onClick={()=>update({heightMode:'heights',highHeight:Math.min(MAX_CANOPY_HIGH_HEIGHT,profile.high)})}>{tx('高差')}</button>
-   </div>
+   <SegmentedControl size="short" className="edge-options" label={tx('坡度控制')}>
+    <Segment disabled={disabled} selected={!byHeight}
+     onClick={()=>update({heightMode:'angle',angle:Math.min(MAX_CANOPY_ANGLE,profile.angle)})}>{tx('倾角')}</Segment>
+    <Segment disabled={disabled} selected={byHeight}
+     onClick={()=>update({heightMode:'heights',highHeight:Math.min(MAX_CANOPY_HIGH_HEIGHT,profile.high)})}>{tx('高差')}</Segment>
+   </SegmentedControl>
   </div>}
   <NumberProperty textLabel={tx('低侧高度')} label={tx('低侧高度 m')} icon="height" unit="m" min={MIN_CANOPY_HEIGHT}
    max={maxLow} hint={tx('最低 {0} m',MIN_CANOPY_HEIGHT)} disabled={disabled} commitOnBlur value={displayValue(profile.low)}
@@ -100,10 +101,10 @@ export function CanopyLayoutFields({region,carport,disabled=false,onChange,edge,
   {routeFields.map(({key,label,short,icon,count,hint})=><div key={key}>
    <div className="layout-field" title={hint}>
     <span className="layout-field-label"><Icon name={icon}/>{label}</span>
-    <div className="seg-track edge-options" role="group" aria-label={label}>
-     <button type="button" className="seg-btn" disabled={disabled} aria-pressed={!count} onClick={()=>update({[key]:0})}>{tx('无')}</button>
-     <button type="button" className="seg-btn" disabled={disabled} aria-pressed={!!count} onClick={()=>{if(!count)update({[key]:1});}}>{tx('有')}</button>
-    </div>
+    <SegmentedControl size="short" className="edge-options" label={label}>
+     <Segment disabled={disabled} selected={!count} onClick={()=>update({[key]:0})}>{tx('无')}</Segment>
+     <Segment disabled={disabled} selected={!!count} onClick={()=>{if(!count)update({[key]:1});}}>{tx('有')}</Segment>
+    </SegmentedControl>
    </div>
    {count>0&&<NumberProperty textLabel={short} label={short}
     hint={carport.double&&key==='walkways'?tx('横向数量包含屋脊走道'):undefined}

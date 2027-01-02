@@ -24,8 +24,6 @@
 .calibration-field input[type=number]{height:22px;padding:0;margin:0;border:0;background:transparent;text-align:right;font:400 13px/18px var(--pv-font-sans);font-variant-numeric:tabular-nums;appearance:textfield;outline:none;box-shadow:none}
 .calibration-field input::-webkit-inner-spin-button,.calibration-field input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .calibration-field input:focus-visible{outline:none;box-shadow:none}
-.calibration-north-options{padding:2px}
-.calibration-north-options .seg-btn{height:26px;min-height:26px;border-radius:4px}
 .calibration-hint,.calibration-error{margin:0;color:var(--pv-text-secondary);font:400 12px/18px var(--pv-font-sans)}
 .calibration-error{color:var(--pv-danger);margin-bottom:8px}
 .calibration-change-note{margin-bottom:8px}

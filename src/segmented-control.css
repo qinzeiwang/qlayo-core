@@ -1,0 +1,37 @@
+/* Shared by sidebars, portalled cards, preferences and canvas tools. */
+.pv-segments{
+ --pv-segment-height:var(--pv-target-min,24px);
+ font:400 13px/18px var(--pv-font-sans,sans-serif);color:var(--pv-text,#141518);
+ --pv-segment-ink:#175aca;
+ display:flex;align-items:center;min-width:0;box-sizing:border-box;gap:0;
+ padding:2px;border-radius:6px;background:var(--pv-surface-slot,#f0f2f5);
+}
+.pv-segments[data-size="tool"]{--pv-segment-height:28px}
+.pv-segments[data-size="inline"]{--segment-width:var(--pv-field-width-xs)}
+.pv-segments[data-size="short"]{--segment-width:var(--pv-field-width-s)}
+.pv-segments[data-size="regular"]{--segment-width:var(--pv-field-width-m)}
+.pv-segments[data-size="wide"]{--segment-width:var(--pv-field-width-l)}
+.pv-segments:where([data-size="inline"],[data-size="short"],[data-size="regular"],[data-size="wide"]){
+ width:var(--segment-width);max-width:100%;flex:none
+}
+.pv-segments[data-size="fill"]{width:var(--pv-field-width-xl)}
+.pv-segments:lang(en):not([data-size="tool"],[data-size="fill"]){
+ width:max-content;min-width:min(100%,max(96px,var(--segment-width)))
+}
+.pv-segments[data-size]:lang(en):not([data-size="tool"],[data-size="fill"])>button.pv-segment{flex-basis:auto;padding-inline:5px}
+.pv-segments[data-size]>button.pv-segment{
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+ flex:1 1 0;gap:var(--pv-inline-gap);min-width:var(--pv-target-min,24px);margin:0;padding:0 2px;
+ height:var(--pv-segment-height);min-height:var(--pv-segment-height);
+ border:0;border-radius:4px;background:transparent;box-shadow:none;
+ color:var(--pv-text-secondary,#536074);font:500 12px/18px var(--pv-font-sans,sans-serif);
+ font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer;
+}
+.pv-segments[data-size]>button.pv-segment:hover:not(:disabled){background:#ffffff80;color:var(--pv-text,#18191c)}
+.pv-segments[data-size]>button.pv-segment[aria-pressed=true],
+.pv-segments[data-size]>button.pv-segment[aria-pressed=true]:hover:not(:disabled){
+ background:var(--pv-surface,#fff);color:var(--pv-segment-ink);box-shadow:0 1px 3px #172a491c;font-weight:600
+}
+.pv-segments[data-size]>button.pv-segment:disabled{opacity:var(--pv-disabled-opacity);cursor:not-allowed}
+.pv-segments[data-size]>button.pv-segment:focus-visible{outline:2px solid var(--pv-segment-ink);outline-offset:1px;z-index:1}
+.pv-segments .pv-segment .ui-icon[data-icon]{width:var(--pv-icon-field);height:var(--pv-icon-field)}

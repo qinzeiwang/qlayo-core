@@ -1,3 +1,4 @@
+import {defaultHip} from './hip-roof';
 import type {RoofDesign} from './roof-project';
 import {defaultPitch} from './pitched-roof';
 import {defaultCarport,carportPortrait} from './carport';
@@ -6,7 +7,7 @@ import {tx} from './i18n';
 import {MAX_FLAT_TABLE_ROWS} from './project-limits';
 import {longRidgeAxis} from './roof-direction';
 import {defaultSolarCanopy} from './solar-canopy';
-export type RegionForm='flat'|'single'|'gable'|'multi-gable'|'single-carport'|'double-carport'|'solar-canopy'|'obstacle-building';
+export type RegionForm='hip'|'flat'|'single'|'gable'|'multi-gable'|'single-carport'|'double-carport'|'solar-canopy'|'obstacle-building';
 export function initialRegionForm(region:RoofDesign,form:RegionForm):RoofDesign{
  if(form==='obstacle-building'){
   return applyRegionForm({...region,flatHeight:region.flatHeight??10,wallHeight:0},form,{creating:true});
@@ -30,7 +31,13 @@ export function applyRegionForm(region:RoofDesign,form:RegionForm,{creating=fals
   return {...region,shadingOnly:true,carport:undefined,pitch:undefined,wallHeight:0,arrays:[],previous:null,layoutSignature:'',layoutMessage:'',layoutOptions:{...region.layoutOptions,layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined}};
  }
  if(form==='single-carport'||form==='double-carport')return {...region,shadingOnly:undefined,pitch:undefined,carport:{...(region.carport&&!region.carport.canopy?region.carport:defaultCarport),double:form==='double-carport'},wallHeight:0,moduleSpec:{...(region.moduleSpec.kind==='lightweight'?defaultModule:region.moduleSpec),kind:'standard'},layoutOptions:{...region.layoutOptions,portrait:carportPortrait(region.roof),layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined}};
- const pitch=region.pitch??defaultPitch;
+ if(form==='hip'){
+  if(region.roof.outline)throw Error(tx('四面坡仅支持矩形轮廓'));
+  return {...region,shadingOnly:undefined,carport:undefined,wallHeight:0,
+   pitch:{...defaultPitch,kind:'hip',axis:longRidgeAxis(region.roof),eave:8,ridge:{...defaultHip}},
+   layoutOptions:{...region.layoutOptions,tableRows:Math.min(6,region.layoutOptions.tableRows??1),layoutArea:undefined,layoutAreas:undefined,layoutAreaEnabled:undefined}};
+ }
+ const pitch=region.pitch?.kind==='hip'?defaultPitch:region.pitch??defaultPitch;
  if(form==='multi-gable'){
   const axis=creating||!region.pitch?.spans?longRidgeAxis(region.roof):pitch.axis;
   const span=axis==='x'?region.roof.width:region.roof.depth;

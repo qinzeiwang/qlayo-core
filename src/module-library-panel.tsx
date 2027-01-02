@@ -15,7 +15,7 @@ function LibraryItem({item,used,onApply,onDirty}:{item:ModuleCatalogItem;used:bo
  const dirty=JSON.stringify(draft)!==JSON.stringify(item);
  useEffect(()=>{onDirty(item.id,dirty);return()=>onDirty(item.id,false);},[item.id,dirty,onDirty]);
  return <form className="module-library-item" onSubmit={e=>{e.preventDefault();if(!draft.name.trim()||!validModule(draft.spec)){setError(tx('请填写名称和有效的组件规格'));return;}setError(onApply({...draft,name:draft.name.trim()})??'');}}>
-  <label className="module-library-heading"><span>{tx('组件名称')}</span><input data-1p-ignore="true" aria-label={tx('组件名称')} maxLength={80} required value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
+  <label className="module-library-heading"><span>{tx('组件名称')}</span><input data-1p-ignore="true" aria-label={tx('组件名称')} title={draft.name} maxLength={80} required value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
   <div className="module-library-fields"><label>{tx('类型')}<select value={draft.spec.kind??'standard'} onChange={e=>setDraft({...draft,spec:{...draft.spec,kind:e.target.value as 'standard'|'lightweight'}})}><option value="standard">{tx('标准组件')}</option><option value="lightweight">{tx('轻质组件')}</option></select></label>
   {([{key:'power',label:tx('功率 Wp'),min:1,max:2000,step:1},{key:'length',label:tx('长度 m'),min:.2,max:5,step:.001},{key:'width',label:tx('宽度 m'),min:.2,max:5,step:.001},{key:'gap',label:tx('拼缝 m'),min:0,max:2,step:.001}] as const).map(field=>{const unit=field.label.slice(field.label.lastIndexOf(' ')+1);return <label key={field.key}>{field.label.slice(0,field.label.lastIndexOf(' '))}<span className={unit.length>1?'spec-amount is-wide-unit':'spec-amount'}><NumericInput allowEmpty aria-label={item.name+' '+field.label} required min={field.min} max={field.max} step={field.step} value={Number.isNaN(draft.spec[field.key])?'':draft.spec[field.key]} onChange={e=>setDraft({...draft,spec:{...draft.spec,[field.key]:e.target.value===''?NaN:Number(e.target.value)}})}/><small>{unit}</small></span></label>;})}</div>
   {dirty&&<div className="module-library-apply"><span>{used?tx('应用后需重新布置引用此组件的区域'):''}</span><button type="button" onClick={()=>{setDraft(item);setError('');}}>{tx('取消修改')}</button><button type="submit">{tx('应用规格')}</button></div>}{error&&<p role="alert" className="error">{error}</p>}
@@ -68,8 +68,7 @@ export function ModulePicker({items,value,inherited,standardOnly,disabled,onSele
  const selected=available.find(item=>item.id===value);
  const fallback=inheritItem??projectDefaultModule(items,standardOnly),inheritValue='@project-default';
  return <section className="module-picker">
-  <div className="element-heading"><h2>{tx('组件')}</h2></div>
-  <label className="workbench-select-row"><span>{tx('组件型号')}</span>
+  <label className="workbench-select-row"><span className="layout-field-label"><Icon name="module"/>{tx('组件型号')}</span>
    <select disabled={disabled} title={inherited&&fallback?inheritLabel?`${inheritLabel} · ${fallback.name}`:tx('跟随项目默认 · {0}',fallback.name):selected?.name} aria-label={tx(inheritLabel?'光伏棚组件':'当前区域组件')} value={inherited&&fallback?inheritValue:selected?.id??''} onChange={e=>{const inherit=e.target.value===inheritValue;const item=inherit?fallback:available.find(x=>x.id===e.target.value);if(item)onSelect(item,inherit);}}>
     {fallback&&<optgroup label={inheritLabel??tx('项目默认组件')}><option value={inheritValue}>{fallback.name}</option></optgroup>}
     {!selected&&<option value="" disabled>{tx('请选择组件')}</option>}

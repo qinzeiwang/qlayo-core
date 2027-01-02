@@ -15,7 +15,6 @@
 .viewport>.layout-image-menu>header{height:30px;padding:0;margin:0}
 .layout-image-menu>header .icon-button{width:30px;height:30px;display:grid;place-items:center}
 .layout-image-menu>header .ui-icon[data-icon]{width:16px;height:16px}
-.layout-image-menu .layout-image-scope>button{flex:1 1 0;min-width:0;height:24px;min-height:24px;margin:0;padding:0 4px;border-radius:4px;font:500 12px/18px var(--pv-font-sans);white-space:nowrap}
 .layout-image-options{display:grid;gap:4px}
 .layout-image-options label{display:grid;grid-template-columns:minmax(0,1fr) 16px;align-items:center;gap:8px;height:30px;margin:0;font:400 12px/18px var(--pv-font-sans)}
 .layout-image-options label:has(:disabled){color:var(--pv-text-tertiary)}
@@ -26,10 +25,8 @@
 .viewport>.canvas-rotate-menu>header{height:30px;padding:0;margin:0}
 .canvas-rotate-menu>header .icon-button{width:30px;height:30px;display:grid;place-items:center}
 .canvas-rotate-menu>header .ui-icon[data-icon]{width:16px;height:16px}
-.canvas-rotate-field{display:grid;grid-template-columns:minmax(0,1fr) 88px;align-items:center;gap:8px;margin:0;font:400 12px/18px var(--pv-font-sans);color:var(--pv-text-secondary)}
-.canvas-rotate-input{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px}
-.canvas-rotate-menu .canvas-rotate-field .canvas-rotate-input>input{box-sizing:border-box;width:100%;min-width:0;height:24px;min-height:24px;margin:0;padding:0 6px;border:1px solid var(--pv-border-strong);border-radius:4px;background:var(--pv-surface);color:var(--pv-text);font:400 13px/18px var(--pv-font-sans);text-align:right;font-variant-numeric:tabular-nums}
-.canvas-rotate-input small{font-family:var(--pv-font-mono);font-size:12px;color:var(--pv-text-tertiary)}
+.canvas-rotate-field{display:grid;grid-template-columns:minmax(0,1fr) var(--pv-field-width-s);align-items:center;gap:8px;margin:0;font:400 12px/18px var(--pv-font-sans);color:var(--pv-text-secondary)}
+.canvas-rotate-input.unit-field{width:100%}
 .canvas-rotate-actions{display:grid;gap:6px}
 .canvas-rotate-action{height:30px;min-height:30px;padding:0 10px;border:1px solid var(--pv-border);border-radius:5px;background:var(--pv-surface-slot);color:var(--pv-text);font:500 12px/18px var(--pv-font-sans);display:flex;align-items:center;justify-content:center;gap:6px}
 .canvas-rotate-action:hover:not(:disabled){background:var(--pv-surface-hover);border-color:var(--pv-border-strong)}

@@ -37,6 +37,7 @@ export function highEaveSegments(roof:Footprint,{axis,high}:RoofPitch):[Point,Po
 }
 
 export function pitchSegments(width:number,depth:number,p:RoofPitch):number[][]{
+ if(p.kind==='hip')return [];
  if(p.kind==='gable')return [gableRidgeLine(width,depth,p.axis)];
  const length=directionMarkerLength(width,depth),widthOfArrow=length*5/18;
  const map=(u:number,v:number)=>p.axis==='z'?[u,v*-p.high]:[v*-p.high,u];

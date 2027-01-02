@@ -1,3 +1,4 @@
+import {SegmentedControl,Segment} from './segmented-control';
 import {useEffect,useLayoutEffect,useRef,useState,type PointerEvent} from 'react';
 import type {BaseImage} from './base-image';
 import {corners,type Point} from './domain';
@@ -164,10 +165,10 @@ export function CalibrationWorkspace({base,recalibrating,roofs,onCancel,onConfir
       {northPoints.length>0?<button className="icon-button" type="button" aria-label={tx('重选北向')} title={tx('重选北向')}
        onClick={()=>{setNorthPoints([]);setHover(undefined);setTool('north');setPanMode(false);}}><Icon name="reset"/></button>:null}
      </div>
-     <div className="seg-track calibration-north-options" role="group" aria-label={tx('北向')}>
-      <button className="seg-btn" type="button" aria-pressed={northMode==='original'} onClick={()=>pickNorth('original')}>{originalNorth?tx('沿用北向'):tx('上方为北')}</button>
-      <button className="seg-btn" type="button" aria-pressed={northMode==='drawing'} onClick={()=>pickNorth('drawing')}>{tx('图上选取')}</button>
-     </div>
+     <SegmentedControl size="wide" label={tx('北向')}>
+      <Segment selected={northMode==='original'} onClick={()=>pickNorth('original')}>{originalNorth?tx('沿用北向'):tx('上方为北')}</Segment>
+      <Segment selected={northMode==='drawing'} onClick={()=>pickNorth('drawing')}>{tx('图上选取')}</Segment>
+     </SegmentedControl>
      {northHint&&<p className="calibration-hint" role="status">{northHint}</p>}
     </section>
    </div>

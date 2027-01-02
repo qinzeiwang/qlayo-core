@@ -1,3 +1,4 @@
+import {hipLines} from './hip-roof';
 import {Icon} from './workbench-ui';
 import {NumericInput} from './numeric-input';
 import type {BaseImage} from './base-image';
@@ -32,7 +33,7 @@ function carportParts(r:RoofDesign){
  return fields;
 }
 /** Ridge ends of a gable roof, in roof-local metres. */
-const ridgeEnds=(r:RoofDesign)=>r.pitch?.kind==='gable'&&!r.roof.outline?(r.pitch.axis==='x'?[{x:0,z:-r.roof.depth/2},{x:0,z:r.roof.depth/2}]:[{x:-r.roof.width/2,z:0},{x:r.roof.width/2,z:0}]):[];
+const ridgeEnds=(r:RoofDesign)=>r.pitch?.kind==='hip'?hipLines(r.roof,r.pitch)[0]:r.pitch?.kind==='gable'&&!r.roof.outline?(r.pitch.axis==='x'?[{x:0,z:-r.roof.depth/2},{x:0,z:r.roof.depth/2}]:[{x:-r.roof.width/2,z:0},{x:r.roof.width/2,z:0}]):[];
 const buildingTop=(r:RoofDesign,p:{x:number;z:number})=>r.pitch?roofHeight(r.roof,r.pitch,p.x,p.z)-GROUND:(r.flatHeight??3.5);
 export function roofCornerTargets(roof:RoofDesign):SnapTarget[]{
  return corners(roofRect(roof)).map(p=>({...p,top:buildingTop(roof,toLocal(p,roof)),kind:'roof'}));
@@ -62,6 +63,13 @@ function siteWire(roofs:RoofDesign[]){
   const ps=corners(roofRect(r)),tops=ps.map(q=>buildingTop(r,toLocal(q,r))),ridge=ridgeEnds(r).map(e=>({...toWorld(e,r),top:buildingTop(r,e)}));
   ps.forEach((p,i)=>{const j=(i+1)%ps.length,q=ps[j];out.push({key:`${r.id}g${i}`,A:[p.x,GROUND,p.z],B:[q.x,GROUND,q.z],carport:false},{key:`${r.id}t${i}`,A:[p.x,GROUND+tops[i],p.z],B:[q.x,GROUND+tops[j],q.z],carport:false},{key:`${r.id}v${i}`,A:[p.x,GROUND,p.z],B:[p.x,GROUND+tops[i],p.z],carport:false});});
   if(ridge.length===2){out.push({key:`${r.id}r`,A:[ridge[0].x,GROUND+ridge[0].top,ridge[0].z],B:[ridge[1].x,GROUND+ridge[1].top,ridge[1].z],carport:false});
+   if(r.pitch?.kind==='hip'){
+    for(const [i,[a,b]] of hipLines(r.roof,r.pitch).slice(1).entries()){
+     const x=toWorld(a,r),y=toWorld(b,r);
+     out.push({key:r.id+'hip'+i,A:[x.x,GROUND+buildingTop(r,a),x.z],B:[y.x,GROUND+buildingTop(r,b),y.z],carport:false});
+    }
+    continue;
+   }
    // Each ridge end joins the two corners of its gable.
    ridge.forEach((e,k)=>ps.map((p,i)=>({p,i})).sort((a,b)=>Math.hypot(a.p.x-e.x,a.p.z-e.z)-Math.hypot(b.p.x-e.x,b.p.z-e.z)).slice(0,2).forEach(({p,i})=>out.push({key:`${r.id}e${k}${i}`,A:[e.x,GROUND+e.top,e.z],B:[p.x,GROUND+tops[i],p.z],carport:false})));}
  }

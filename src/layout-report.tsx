@@ -27,7 +27,7 @@ function summarize(rows:Row[]):Metrics{
  }),{count:0,capacity:0,area:0,moduleArea:0});
 }
 
-export function LayoutReport({name,roofs,pending,onClose,reportFormat}:{name:string;roofs:RoofDesign[];pending:string[];onClose:()=>void;reportFormat?:LayoutReportFormat}){
+export function LayoutReport({name,roofs,pending,onClose,reportFormat,nextStep,review}:{review?:{regions:Pick<RoofDesign,"id">[];open:(id:string)=>void};nextStep?:ReactNode;name:string;roofs:RoofDesign[];pending:string[];onClose:()=>void;reportFormat?:LayoutReportFormat}){
  useDialog('.layout-report-dialog',true,onClose);
  const activeRoofs=roofs.filter(r=>!r.shadingOnly);
  const regionMetrics=(roof:RoofDesign,arrays:PVArray[],area:number):RegionMetrics=>{
@@ -73,27 +73,30 @@ export function LayoutReport({name,roofs,pending,onClose,reportFormat}:{name:str
  return createPortal(<div className="layout-report-backdrop" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
   <section className={['layout-report-dialog',reportFormat?.className].filter(Boolean).join(' ')} role="dialog" aria-modal="true" aria-labelledby="layout-report-title">
    <div className="layout-report-actions">
-    <button type="button" className="icon-button" title={tx('打印或另存为 PDF')} aria-label={tx('打印或另存为 PDF')} onClick={()=>window.print()}><Icon name="printer"/></button>
+    {rows.length>0&&<button type="button" className="icon-button" title={tx('打印或另存为 PDF')} aria-label={tx('打印或另存为 PDF')} onClick={()=>window.print()}><Icon name="printer"/><span>{tx('打印或另存为 PDF')}</span></button>}
     <button type="button" className="icon-button" aria-label={tx('关闭报告')} title={tx('关闭报告')} onClick={onClose}><Icon name="close"/></button>
    </div>
    <article className="layout-report-sheet">
     <h1 id="layout-report-title">{reportFormat?.title??tx('光伏布置报告')}</h1>
+    {nextStep??(!rows.length&&<p>{tx('暂无区域')}</p>)}
+    {rows.length>0&&<>
     <div className="layout-report-meta"><span>{name}</span>
-     {pending.length>0&&<span role="status" title={pending.join('、')}>{tx('{0} 个区域待更新 · 按上次布置统计',pending.length)}</span>}
+     {total.count>0&&pending.length>0&&<span role="status" title={pending.join('、')}>{tx('{0} 个区域待更新 · 按上次布置统计',pending.length)}</span>}
     </div>
     <h2>{tx('项目总计')}</h2>
     <dl className="layout-report-totals">{columns.map(c=><div key={c.key}><dt>{c.label}</dt><dd>{format(total,c.key)} <small>{c.unit}</small></dd></div>)}{summary&&<div><dt>{summary.label}</dt><dd>{summary.value(total)} <small>{summary.unit}</small></dd></div>}</dl>
     <h2>{tx('区域明细')}</h2>
-    {groups.length?<div className="layout-report-table"><table>
+    <div className="layout-report-table"><table>
      <thead><tr><th scope="col">{tx('区域名称')}</th>{columns.map(c=><th scope="col" key={c.key}>{c.label}<small>{c.unit}</small></th>)}{summary&&<th scope="col">{summary.label}<small>{summary.unit}</small></th>}{detail&&<th scope="col">{detail.label}</th>}</tr></thead>
      {groups.map(group=><tbody key={group.label}>
       {groups.length>1&&<tr className="layout-report-subtotal"><th scope="row">{group.label}</th>{cells(summarize(group.rows))}</tr>}
-      {group.rows.map(r=><Fragment key={r.id}><tr><th scope="row">{r.name}<small>{r.type}</small></th>{cells(r,r.extra)}</tr>
+      {group.rows.map(r=><Fragment key={r.id}><tr><th scope="row">{r.name}<small>{r.type}</small>{review?.regions.some(item=>item.id===r.id)&&<button type="button" className="report-review" onClick={()=>review.open(r.id)}>{tx('去布置')}</button>}</th>{cells(r,r.extra)}</tr>
        {r.details.map(item=><tr className="layout-report-detail" key={item.name}><th scope="row">{item.name}</th>{cells(item.metrics,item.metrics.extra)}</tr>)}
       </Fragment>)}
      </tbody>)}
-    </table></div>:<p>{tx('暂无区域')}</p>}
+    </table></div>
     {reportFormat&&<p className="layout-report-area-note">{reportFormat.note}</p>}
+    </>}
    </article>
   </section>
  </div>,document.body);

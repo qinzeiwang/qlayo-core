@@ -46,12 +46,6 @@
 .settings-fields label:has(>input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:8px;color:var(--pv-text)}
 .settings-fields label>input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--pv-accent)}
 .workspace-forma .viewport .display-popover.sun-popover{border-radius:8px;overflow-wrap:anywhere}
-.sun-popover .sun-layer{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:32px;margin:0;font:400 13px/18px var(--pv-font-sans)}
-.sun-layer>span{display:flex;align-items:center;gap:8px}
-.sun-swatch{width:14px;height:9px;border-radius:2px}
+.sun-swatch{display:inline-block;margin-right:8px;width:14px;height:9px;border-radius:2px}
 .sun-swatch.instant{background:#a2a5a5}
 .sun-swatch.winter{border:1px dashed #987440}
-.sun-popover .sun-layer input[role=switch]{appearance:none;width:28px;height:16px;min-height:0;flex:none;margin:0;padding:2px;border:1px solid var(--pv-border-strong);border-radius:999px;background:var(--pv-surface-slot);cursor:pointer}
-.sun-popover .sun-layer input[role=switch]::before{content:"";display:block;width:10px;height:10px;border-radius:50%;background:white;box-shadow:0 1px 2px #0003}
-.sun-popover .sun-layer input[role=switch]:checked{background:var(--pv-accent)}
-.sun-popover .sun-layer input[role=switch]:checked::before{transform:translateX(12px)}

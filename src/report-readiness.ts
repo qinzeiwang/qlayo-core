@@ -9,7 +9,7 @@ import {createRoofOcclusion} from './array-shadows';
 import {roofPlacementIssues} from './roof-shadows';
 import {needsLayoutUpdate,type Edges} from './layout-state';
 import type {RoofDesign} from './roof-project';
-export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=true){
+export function pendingRoofs(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=true){
  const sources=layoutShadowSources(roofs,includeNeighborShadows);
  return roofs.filter(r=>{
   if(r.shadingOnly)return false;
@@ -21,5 +21,8 @@ export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborSha
   if(!sources.length)return false;
   const neighbors=neighborShadowCasters(r,sources);
   return neighbors.length>0&&checked.some(createPanelOcclusion(r.roof,[],0,geographicYaw(r),rays,neighbors).blocked);
- }).map(r=>r.name);
+ });
+}
+export function reportReadiness(roofs:RoofDesign[],edge:Edges,includeNeighborShadows=true){
+ return pendingRoofs(roofs,edge,includeNeighborShadows).map(r=>r.name);
 }

@@ -1,0 +1,18 @@
+.project-dialog footer.dialog-actions{
+ display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--pv-field-gap);
+ margin-top:var(--pv-group-gap);border:0;padding:0
+}
+.project-dialog footer.dialog-actions>button{
+ box-sizing:border-box;min-height:36px;border:1px solid var(--pv-border);border-radius:6px;
+ padding:6px 12px;background:var(--pv-surface);color:var(--pv-text);font:500 14px/20px var(--pv-font-sans)
+}
+.project-dialog footer.dialog-actions>button.primary,
+form.rotation-actions button.primary{
+ background:var(--pv-accent);border-color:transparent;color:var(--pv-text-inverse)
+}
+.project-dialog footer.dialog-actions>button.danger-action{
+ background:var(--pv-danger);border-color:transparent;color:white
+}
+.project-dialog footer.dialog-actions>button:not(:disabled):hover{filter:brightness(.94)}
+.project-dialog footer.dialog-actions>button:focus-visible{outline:2px solid var(--pv-status-info);outline-offset:2px}
+@media(max-width:700px){.project-dialog footer.dialog-actions>button{min-height:44px}}

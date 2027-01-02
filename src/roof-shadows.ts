@@ -1,8 +1,9 @@
+import {hipLines,hipIntersection} from './hip-roof';
 import {createRoofOcclusion} from './array-shadows';
 import {layoutAreaIssues} from './layout-area';
 import {manualRoofArray} from './manual-layout';
 import {carportBoundary,carportSpan,isSolarCanopy} from './carport';
-import {annexParapetHeight,corners,detect,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} from './domain';
+import {annexParapetHeight,corners,detect,outsideRoof,DEFAULT_FRONT_HEIGHT,PITCHED_PANEL_OFFSET,type Point} from './domain';
 import {gableParapetPlan} from './gable-parapet';
 import {gableOuterLoop} from './gable-geometry';
 import {insetRoof} from './flat-roof-shell';
@@ -26,14 +27,16 @@ export function roofPlacementIssues(r:RoofDesign){
 }
 export function placementChecks(r:RoofDesign){
  const arrays=r.manualLayout?r.arrays.filter(a=>!manualRoofArray(a)):r.arrays;
- return [...layoutAreaIssues(arrays,r.layoutOptions),...roofPlacementIssues(r)];
+ const outside=r.obstacles.filter(o=>o.topLayout&&outsideRoof(o,r.roof));
+ return [...outside.map(o=>({kind:'boundary' as const,ids:[o.id],text:tx('{0} 超出屋面边界',o.name)})),
+  ...layoutAreaIssues(arrays,r.layoutOptions),...roofPlacementIssues(r)];
 }
 /** Conflicts on the active roof, as listed in the panel status. */
 export function activeRoofIssues(r:RoofDesign,rays:readonly SunRay[],overlapping:RoofDesign[],roofs:readonly RoofDesign[]=[],checks=placementChecks(r)){
  const checked=r.manualLayout?r.arrays.filter(a=>a.mounting||a.hostObstacleId):r.arrays;
  const model=checked.length?createRoofOcclusion(r,rays,roofs):undefined;
  const shadowIssues=checked.flatMap(a=>(model?.regions(a)??[]).map(zone=>({kind:"shadow" as const,ids:[a.id,zone.id],text:tx('{0} 进入{1}',a.name,zone.name)})));
- return [...checks,...shadowIssues,...(r.manualLayout&&!checked.length?[]:overlapping).map(o=>({kind:"boundary" as const,ids:checked.map(a=>a.id),text:tx('与 {0} 屋面重叠',o.name)}))];
+ return [...checks,...shadowIssues,...(r.manualLayout&&!checked.length?[]:overlapping).map(o=>({kind:"boundary" as const,ids:checked.map(a=>a.id),overlapRoofId:o.id,text:tx('与 {0} 屋面重叠',o.name)}))];
 }
 /** Shadow zones of all roofs in world coordinates, for the canvas. */
 export function worldShadowZones(roofs:RoofDesign[],rays:readonly SunRay[]){
@@ -56,14 +59,14 @@ export function worldIssues(roofs:RoofDesign[],rays:readonly SunRay[],includeNei
 }
 // Display-only projection at the reference height, including unoccupied roof areas.
 // Layout still tests the actual sloped module surfaces independently.
-export function planShadeZones(roofs:RoofDesign[],rays:ShadowRays):ShadowZone[]{
+export function planShadeZones(roofs:RoofDesign[],rays:ShadowRays,onlyId?:string):ShadowZone[]{
  if(!rays.length)return [];
  const sources=layoutShadowSources(roofs,true);
  return roofs.flatMap(r=>{
-  if(r.shadingOnly)return [];
+  if(r.shadingOnly||(onlyId&&r.id!==onlyId))return [];
   const height=r.pitch?PITCHED_PANEL_OFFSET:r.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
   const model=createRoofOcclusion(r,rays,sources);
-  return roofOcclusionZones(r,model,height).map((zone,i)=>({
+  return roofOcclusionZones(r,model,height,true).map((zone,i)=>({
    ...zone,id:r.id+'/'+i,points:zone.points.map(p=>toWorld(p,r)),
   }));
  });
@@ -97,7 +100,7 @@ function shadowBoundary(roof:RoofDesign,rays:ShadowRays,roofs:readonly RoofDesig
  const samples=new Map<string,Point[][]>();
  const frontHeight=roof.pitch?PITCHED_PANEL_OFFSET:roof.layoutOptions.frontHeight??DEFAULT_FRONT_HEIGHT;
  const hasGableParapet=roof.pitch?.kind==='gable'&&roof.wallHeight>0;
- const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='gable'||!!roof.canopyZones?.length||roof.obstacles.some(o=>annexParapetHeight(o.topLayout)>0);
+ const useRoofOcclusion=!!rays.envelopes||roof.pitch?.kind==='hip'||roof.pitch?.kind==='gable'||!!roof.canopyZones?.length||roof.obstacles.some(o=>annexParapetHeight(o.topLayout)>0);
  const neighbors=useRoofOcclusion?[]:neighborShadowCasters(roof,roofs,rays);
  const zones=useRoofOcclusion?roofOcclusionZones(roof,createRoofOcclusion(roof,rays,roofs),frontHeight):rays.flatMap(ray=>[...roofShadowZones(roof,[ray],frontHeight),...neighborRoofShadowZones(roof,neighbors,[ray],frontHeight)]);
  for(const zone of zones){
@@ -150,9 +153,14 @@ export function winterCheckLines(roofs:RoofDesign[],rays:ShadowRays,includeNeigh
    ?(roof.roof.outline||pitch.spans?insetRoof(gableOuterLoop(roof.roof),.2).inner:gableParapetPlan(roof.roof,pitch,roof.wallHeight).deck)
    :roof.carport?[]:corners({...roof.roof,x:0,z:0,yaw:0});
   const breaks=pitch?.kind==='gable'?gableSpans(roof.roof,pitch).flatMap(s=>[s.start,(s.start+s.end)/2,s.end]):[];
+  const hips=pitch?.kind==='hip'?hipLines(roof.roof,pitch):[];
   for(const [a,b] of shadowBoundary(roof,rays,sources)){
    const dx=b.x-a.x,dz=b.z-a.z;
    const cuts=[0,1];
+   for(const [c,d] of hips){
+    const t=hipIntersection(a,b,c,d);
+    if(t!==undefined)cuts.push(t);
+   }
    for(let j=0;j<footprint.length;j++){
     const c=footprint[j],d=footprint[(j+1)%footprint.length];
     const ex=d.x-c.x,ez=d.z-c.z,den=dx*ez-dz*ex;

@@ -51,12 +51,13 @@ export function TopBar(p:Props){
  const {importing,saving,running,imageOpen,stress}=p;
  const account=useAccount();
  const saveTooltip=saving?tx('保存中…'):`${tx('保存项目')} · ${isMac?'⌘S':'Ctrl+S'}${p.fileName?` · ${p.fileName}`:''}`;
- const steps:[string,string,string][]=[['roof',tx('区域'),'region-draw'],['layout',tx('布置'),'module'],['report',tx('报告'),'file']];
+ const steps:[string,string,string][]=[['roof',tx('区域'),'region-draw'],['layout',tx('布置'),'module'],['report',tx('成果'),'file']];
  return <nav inert={p.imageOpen} className="icon-rail topbar" aria-label={tx('工作阶段')}>
   <div className="rail-brand qlayo-rail-brand">
    <BrandMark/>
   </div>
   {!p.viewOnly&&<div className="rail-group design-tabs" role="navigation" aria-label={tx('设计步骤')}>
+   {!p.viewOnly&&<button type="button" className={`rail-tab${p.overlayOpen?' active':''}`} aria-label={tx('叠加底图')} title={tx('叠加底图')} aria-expanded={p.overlayOpen} disabled={running||imageOpen} onClick={p.onToggleOverlay}><Icon name="underlay-plan"/><small>{tx('底图')}</small></button>}
    {steps.map(([id,label,icon])=>{
     const active=p.panel===id&&!p.collapsed&&!p.overlayOpen;
     return <button key={id} data-tone={id} className={`rail-tab${active?' active':''}`} aria-label={label} title={label} aria-haspopup={id==='report'&&coreEdition?'dialog':undefined} aria-current={active?'step':undefined} onClick={()=>p.onSelectStep(id)}>
@@ -66,7 +67,6 @@ export function TopBar(p:Props){
    })}
   </div>}
   <div className="rail-group rail-bottom top-actions">
-   {!p.viewOnly&&<button type="button" className={`rail-btn rail-tab rail-utility icon-button${p.overlayOpen?' active':''}`} aria-label={tx('叠加底图')} title={tx('叠加底图')} aria-expanded={p.overlayOpen} disabled={running||imageOpen} onClick={p.onToggleOverlay}><Icon name="underlay-plan"/><small>{tx('底图')}</small></button>}
    {!p.viewOnly&&<div className="rail-save-wrap rail-save-action">
     <button className={`rail-btn rail-tab rail-utility icon-button${p.saveNotice?.error?' is-error':''}`} disabled={saving||importing} aria-label={saving?tx('保存中…'):tx('保存项目')} aria-busy={saving} data-tooltip={saveTooltip} onClick={p.onSave}>
      <Icon name="save"/><small>{tx('保存')}</small>

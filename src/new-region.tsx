@@ -29,6 +29,7 @@ export function NewRegion({onCreate,onClose}:{onCreate:(form:RegionForm)=>void;o
   ['double-carport',tx('双向车棚'),'double-carport'],
  ];
  const moreItems:[RegionForm,string,string][]=[
+  ['hip',tx('四面坡屋面'),'hip-roof'],
   ['multi-gable',tx('连坡屋面'),'multi-gable-roof'],
   ['single',tx('单坡屋面'),'single-roof'],
   ['obstacle-building',tx('障碍建筑'),'obstacle-building'],

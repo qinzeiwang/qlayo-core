@@ -1,14 +1,11 @@
-/* Bottom-left inline legend. */
-.canvas-bottom-legend{position:absolute;left:var(--canvas-bottom-inset);bottom:var(--canvas-bottom-offset);z-index:5;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-size:11px;color:#6d7682;pointer-events:auto}
-.canvas-bottom-legend>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-.leg-dot{display:inline-block;width:7px;height:7px;border:1px solid #647488}
-.leg-panel{background:#273342}
-.leg-annex,.swatch.annex{background:var(--legend-annex-fill);border:1px solid var(--legend-annex-edge)}
-.leg-obstacle,.swatch.obstacle{background:var(--legend-obstacle-fill);border:1px solid var(--legend-obstacle-edge)}
-.leg-keepout,.swatch.keepout{background:color-mix(in srgb,var(--legend-keepout-fill) 20%,#f9fafb);border:1px solid color-mix(in srgb,var(--legend-keepout-edge) 40%,#f9fafb)}
-.leg-shading,.swatch.shading{background:var(--legend-shading-fill);border:1px solid var(--legend-shading-edge)}
-.canvas-legend{position:relative;pointer-events:auto;margin-left:2px;padding-left:10px;border-left:1px solid var(--pv-border)}
-.canvas-legend summary{list-style:none;cursor:pointer;color:#4e5662;font-weight:500;font-size:11px}
+/* Bottom-left collapsible legend. */
+.canvas-bottom-legend{position:absolute;left:var(--canvas-bottom-inset);bottom:var(--canvas-bottom-offset);z-index:5;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:8px;font-size:var(--pv-text-xs);color:var(--pv-text-tertiary);pointer-events:auto}
+.swatch.annex{background:var(--legend-annex-fill);border:1px solid var(--legend-annex-edge)}
+.swatch.obstacle{background:var(--legend-obstacle-fill);border:1px solid var(--legend-obstacle-edge)}
+.swatch.keepout{background:color-mix(in srgb,var(--legend-keepout-fill) 20%,#f9fafb);border:1px solid color-mix(in srgb,var(--legend-keepout-edge) 40%,#f9fafb)}
+.swatch.shading{background:var(--legend-shading-fill);border:1px solid var(--legend-shading-edge)}
+.canvas-legend{position:relative;pointer-events:auto;margin:0}
+.canvas-legend summary{list-style:none;cursor:pointer;color:#4e5662;font-weight:500;font-size:var(--pv-text-xs)}
 .canvas-legend summary::-webkit-details-marker{display:none}
 .canvas-legend summary:hover{color:var(--pv-text)}
 .canvas-legend summary:focus-visible{outline:2px solid var(--pv-accent);outline-offset:2px}
@@ -16,10 +13,14 @@
 .canvas-legend li{display:flex;align-items:center;gap:10px;color:var(--pv-text);font-size:12px}
 .swatch{flex:none;width:22px;height:14px;border-radius:4px;box-sizing:border-box}
 .swatch.roof{border:1.5px solid #94a3b8;background:#f8f9fa}
-.swatch.selected{border:2px solid var(--pv-accent);background:#f8f9fa}
+.swatch.selected{border:2px solid #2463d6;background:#f8f9fa}
 .swatch.ridge{height:2px;background:var(--legend-ridge)}.swatch.column{height:2px;border-radius:4px;background:var(--legend-column);opacity:.68}
 .swatch.module{background:repeating-linear-gradient(90deg,#27303f 0 4px,#64748b 4px 5px);border:1px solid #64748b}
-.swatch.shadow{background:#e0e4e8;border:1px solid #c0c7ce}
-.swatch.conflict{background:var(--pv-danger);border:1px solid var(--pv-danger)}
-/* Phones: the canvas toolbar sits at the bottom, so go above it. */
-@container workbench-viewport (max-width:540px){.canvas-bottom-legend>span{display:none}.canvas-legend{margin:0;padding:0;border:0}}
+.swatch.shadow{background:repeating-linear-gradient(45deg,#e8ebee 0 4px,#b6bec9 4px 5px);border:1px solid #c0c7ce}
+.swatch.conflict{background:var(--legend-conflict);border:1px solid var(--legend-conflict)}
+.canvas-legend summary{display:flex;align-items:center;gap:7px;font-size:12px;min-height:28px}
+.canvas-legend summary::after{content:'';width:6px;height:6px;border-top:1px solid;border-left:1px solid;transform:rotate(45deg);margin-top:3px}
+.canvas-legend[open] summary::after{transform:rotate(225deg);margin-top:-3px}
+.canvas-legend ul{max-height:min(60vh,360px);overflow:auto}
+
+.canvas-legend .swatch.keepout{background:repeating-linear-gradient(135deg,#f5f2eb 0 4px,var(--legend-keepout-fill) 4px 5px)}

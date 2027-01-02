@@ -39,7 +39,8 @@ import { PlanGrid } from "./canvas-grid";
 import {canvasStyle,planElementColours} from "./canvas-style";
 import { usePdfPatch, type PdfViewport } from './pdf-patch';
 import type { PerformanceTrial } from "./render-options";
-import {coreEdition,tx} from './i18n';
+import {tx} from './i18n';
+import {directionMarkerColors} from './direction-marker-style';
 import {MeasureLayer,type MeasureControl} from './canvas-measure';
 import {placePlanLabels,type LabelSize} from './plan-label-layout';
 import type {SceneSite} from './domain';
@@ -50,12 +51,13 @@ function PitchStroke({length,unit,tone='#18191c',opacity=1,order=10001}:{length:
  return <group><mesh renderOrder={order}><boxGeometry args={[length,.01,radius*2]}/><meshBasicMaterial {...material}/></mesh>{[-1,1].map(end=><mesh key={end} position={[end*length/2,0,0]} rotation={[-Math.PI/2,0,0]} renderOrder={order}><circleGeometry args={[radius,16]}/><meshBasicMaterial {...material}/></mesh>)}</group>;
 }
 function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number;tone?:string}){
- const badge=coreEdition?layoutMarkerBadge(marker,unit):undefined;
+ const badge=layoutMarkerBadge(marker,unit);
+ const lightArrow=tone===directionMarkerColors.light;
  const segments=badge?.segments??marker.outline??marker.segments;
  return <group name="layout-direction-mark">
   {badge&&<group name="layout-direction-badge" position={[badge.cx,0,badge.cz]} rotation={[-Math.PI/2,0,0]}>
    <mesh renderOrder={9999}>
-    <circleGeometry args={[badge.radius,32]}/><meshBasicMaterial color="#f7f8f9" transparent opacity={.96} depthTest={false} depthWrite={false} toneMapped={false}/>
+    <circleGeometry args={[badge.radius,32]}/><meshBasicMaterial color={lightArrow?"#374151":"#f7f8f9"} transparent opacity={.96} depthTest={false} depthWrite={false} toneMapped={false}/>
    </mesh>
    <mesh renderOrder={10000}>
     <ringGeometry args={[badge.radius-Math.min(unit*1.2,badge.radius*.12),badge.radius,32]}/><meshBasicMaterial color="#64748b" transparent opacity={.92} depthTest={false} depthWrite={false} toneMapped={false}/>
@@ -64,7 +66,7 @@ function LayoutDirectionMark({marker,unit,tone}:{marker:LayoutMarker;unit:number
   {[...segments,...(marker.referenceEdge?[marker.referenceEdge]:[])].map(([x,z,bx,bz],i)=>{
    const reference=i===segments.length;
    return <group key={i} position={[(x+bx)/2,0,(z+bz)/2]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}>
-    <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={reference?unit*1.9:badge?Math.min(unit,badge.radius/14):unit*.8} tone={reference?'#387ead':badge?'#374151':tone} opacity={reference?1:badge ? .98 : .58} order={reference?11010:10001}/>
+    <PitchStroke length={Math.hypot(bx-x,bz-z)} unit={reference?unit*1.9:badge?Math.min(unit,badge.radius/14):unit*.8} tone={reference?'#387ead':badge?(lightArrow?directionMarkerColors.light:'#374151'):tone} opacity={reference?1:badge ? .98 : .58} order={reference?11010:10001}/>
    </group>;
   })}
  </group>;
@@ -86,17 +88,16 @@ function SiteTag({number,carport,capacity,position,unit,selected,badgeOnLeft,ove
   const {numberWidth,capacityWidth,width}=tagMetrics(ctx,capacity);
   canvas.width=width*2;canvas.height=PLAN_TAG_HEIGHT*2;
   const numberCenter=numberWidth+(badgeOnLeft&&capacity?(capacityWidth+4)*2:0);
-  ctx.strokeStyle=selected?'#7d8791':'#8c959eaa';ctx.lineWidth=1.6;
-  ctx.beginPath();ctx.arc(numberCenter,canvas.height/2,PLAN_TAG_HEIGHT-1.5,0,Math.PI*2);
-  if(overPanels){ctx.fillStyle='#f8fafbe8';ctx.fill();}
-  ctx.stroke();
+  ctx.strokeStyle=selected?'#2463d6':'#b5bfca';ctx.lineWidth=2;
+  ctx.beginPath();ctx.roundRect(1,1,canvas.width-2,canvas.height-2,capacity?11:canvas.height/2);
+  ctx.fillStyle=selected?'#edf4ff':overPanels?'#ffffff':'#ffffffed';ctx.fill();ctx.stroke();
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=planNumberFont(carport);
-  ctx.fillStyle=selected?'#33383d':'#5c6670';ctx.fillText(number,numberCenter,canvas.height/2+1,numberWidth*2-10);
+  ctx.fillStyle=selected?'#154da8':'#455468';ctx.fillText(number,numberCenter,canvas.height/2+1,numberWidth*2-10);
   if(capacity){
    const start=badgeOnLeft?0:(numberWidth+4)*2;
-   ctx.fillStyle='#e9edf0bb';
-   ctx.beginPath();ctx.roundRect(start,6,capacityWidth*2,canvas.height-12,7);ctx.fill();
-   ctx.font=planCapacityFont;ctx.fillStyle='#5a616a';ctx.fillText(capacity,start+capacityWidth,canvas.height/2+1);
+   ctx.fillStyle=selected?'#b2caf0':'#d7dfe8';
+   ctx.fillRect(badgeOnLeft?capacityWidth*2+3:start-5,10,2,canvas.height-20);
+   ctx.font=planCapacityFont;ctx.fillStyle=selected?'#164693':'#526172';ctx.fillText(capacity,start+capacityWidth,canvas.height/2+1);
   }
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   return {texture,width};
@@ -306,6 +307,27 @@ function LimitOutline({outline,unit,selected}:{outline:{x:number;z:number}[];uni
    dashSize={unit*6} gapSize={unit*3} depthTest={false} depthWrite={false} toneMapped={false}/>
  </lineLoop>;
 }
+// Screen-space stripes share the existing footprint triangles. Stencil value 1
+// excludes solid obstacles and prevents overlapping shadow envelopes from darkening.
+function PlanHatch({keepout=false,overRaster=false}:{keepout?:boolean;overRaster?:boolean}){
+ const dpr=useThree(state=>state.viewport.dpr);
+ const uniforms=useMemo(()=>({
+  ink:{value:new THREE.Color(keepout?'#9a855c':'#394963')},
+  direction:{value:keepout?-1:1},pixelRatio:{value:dpr},
+  tint:{value:keepout?.12:overRaster?.18:.09},
+ }),[keepout,overRaster,dpr]);
+ return <shaderMaterial uniforms={uniforms} transparent depthWrite={false} side={THREE.DoubleSide} forceSinglePass
+  stencilWrite={!keepout} stencilRef={1} stencilFunc={THREE.NotEqualStencilFunc} stencilZPass={THREE.ReplaceStencilOp}
+  vertexShader={`void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`}
+  fragmentShader={`uniform vec3 ink;
+   uniform float direction, pixelRatio, tint;
+   void main(){
+    float p=(gl_FragCoord.x+direction*gl_FragCoord.y)*0.70710678/pixelRatio;
+    float line=1.0-smoothstep(0.15,0.95,abs(mod(p,8.0)-4.0));
+    gl_FragColor=vec4(ink,tint+0.16*line);
+    #include <colorspace_fragment>
+   }`}/>;
+}
 function PlanShade({zones,overRaster=false}:{zones:readonly {points:{x:number;z:number}[]}[] ;overRaster?:boolean}) {
   // One draw call even when a parapet has many time envelopes.
   const vertices=useMemo(()=>{
@@ -317,18 +339,15 @@ function PlanShade({zones,overRaster=false}:{zones:readonly {points:{x:number;z:
   },[zones]);
   return <mesh renderOrder={100} raycast={()=>null}>
     <bufferGeometry><bufferAttribute attach="attributes-position" args={[vertices,3]}/></bufferGeometry>
-    {/* On pale roofs MinEquation avoids dark stacking without tinting modules; over dark aerial photos use stencil deduplication below modules (y=0.2). */}
-    {overRaster
-      ?<meshBasicMaterial key="raster" color="#0f172a" transparent opacity={0.26} depthTest depthWrite={false} stencilWrite stencilRef={1} stencilFunc={THREE.NotEqualStencilFunc} stencilZPass={THREE.ReplaceStencilOp} toneMapped={false} side={THREE.DoubleSide}/>
-      :<meshBasicMaterial key="solid" color="#e0e4e8" transparent blending={THREE.CustomBlending} blendEquation={THREE.MinEquation} depthTest={false} depthWrite={false} toneMapped={false} side={THREE.DoubleSide}/>}
+    <PlanHatch overRaster={overRaster}/>
   </mesh>;
 }
-function makeTopCells(){
+function makeTopCells(muted=false){
  const canvas=document.createElement('canvas');canvas.width=512;canvas.height=1024;
- const c=canvas.getContext('2d')!;c.fillStyle='#64748b';c.fillRect(0,0,512,1024);
+ const c=canvas.getContext('2d')!;c.fillStyle=muted?'#95a1b2':'#64748b';c.fillRect(0,0,512,1024);
  for(let row=0;row<12;row++)for(let col=0;col<6;col++){
   const x=col*85+2,y=row*85+2;
-  c.fillStyle='#27303f';c.beginPath();c.roundRect(x,y,83,83,2);c.fill();
+  c.fillStyle=muted?'#626f81':'#27303f';c.beginPath();c.roundRect(x,y,83,83,2);c.fill();
  }
  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
  return map;
@@ -349,7 +368,7 @@ function TopArray({a,selected,conflict,map,faded=false}:{a:PVArray;selected:bool
   return {fill:new Float32Array(fill),uv:new Float32Array(uv),edges};
  },[a,g]);
  return <group position={[a.x,0,a.z]} rotation={[0,g.yaw,0]}>
-  <mesh userData={{arrayId:a.id}}><bufferGeometry><bufferAttribute attach="attributes-position" args={[data.fill,3]}/><bufferAttribute attach="attributes-uv" args={[data.uv,2]}/></bufferGeometry><meshBasicMaterial key={faded?'faded':'solid'} map={map} color={conflict?c.conflictFill:selected?'#cbd5e1':'#ffffff'} transparent={faded} opacity={faded?.22:1} depthWrite={!faded} toneMapped={false}/></mesh>
+  <mesh userData={{arrayId:a.id}}><bufferGeometry><bufferAttribute attach="attributes-position" args={[data.fill,3]}/><bufferAttribute attach="attributes-uv" args={[data.uv,2]}/></bufferGeometry><meshBasicMaterial key={conflict?'conflict':faded?'faded':'solid'} map={conflict?null:map} color={conflict?c.conflictFill:selected?'#cbd5e1':'#ffffff'} transparent={faded} opacity={faded?.22:1} depthWrite={!faded} toneMapped={false}/></mesh>
   <Lines points={data.edges} segments color={conflict?c.conflictEdge:selected?'#475569':'#64748b'} opacity={faded?.25:1}/>
   <Lines points={outline(g.width,g.depth,.22)} color={conflict?c.conflictLine:selected?'#18191c':'#94a3b8'} opacity={faded?.35:1}/>
  </group>;
@@ -421,7 +440,9 @@ function Scene(input: ViewProps) {
     editingOverlay:false,
     showPitchMarker:false, layoutMarker:undefined, winterCheck:undefined, shadowZones:undefined,
   }:input;
-  const topCells=useMemo(makeTopCells,[]);
+  const topCells=useMemo(()=>makeTopCells(),[]);
+  const mutedCells=useMemo(()=>makeTopCells(true),[]);
+  useEffect(()=>()=>mutedCells.dispose(),[mutedCells]);
   useEffect(()=>()=>topCells.dispose(),[topCells]);
   const roof = props.roof ?? defaultRoof;
   const obstacles = props.obstacles ?? defaultObstacles;
@@ -656,8 +677,29 @@ function Scene(input: ViewProps) {
     if(props.mode==='top')fit();
   },[props.restoreDrawingView]);
   useLayoutEffect(()=>{
+    const bridge=props.planCamera;
+    if(!bridge||active!==cameras.top)return;
+    bridge.current={
+      read:()=>({x:topView.current.x,z:topView.current.z,k:topView.current.span/Math.max(1,get().size.height)}),
+      move:({x,z,k})=>{
+        if(!Number.isFinite(x+z+k)||k<=0)return;
+        Object.assign(topView.current,{x,z,span:k*Math.max(1,get().size.height)});
+        fit();
+      },
+    };
+    return ()=>{bridge.current=undefined;};
+  },[props.planCamera,active,size.width,size.height,props.viewRotation]);
+  useEffect(()=>{
+    if(active===cameras.top)props.planCamera?.onReady?.();
+  },[props.planCamera,active]);
+  useLayoutEffect(()=>{
     if(!props.viewCommand?.id)return;
-    zoomView(view.current,props.viewCommand.factor);
+    const target=props.viewCommand.target;
+    if(target){
+      const {width,height}=get().size;
+      const span=Math.max(8,target.radius*2.6)*Math.max(1,height/Math.max(width,1));
+      Object.assign(topView.current,{x:target.x,z:target.z,span});
+    }else zoomView(view.current,props.viewCommand.factor);
     fit();
   },[props.viewCommand?.id]);
   const benchmark = useRef<{
@@ -787,7 +829,7 @@ function Scene(input: ViewProps) {
             const local=(r:{x:number;z:number;yaw:number})=>{const dx=w.x-r.x,dz=w.z-r.z,c=Math.cos(r.yaw),sn=Math.sin(r.yaw);return {x:dx*c-dz*sn,z:dx*sn+dz*c};};
             const marker=current.layoutMarker;
             if(marker){
-              const badge=coreEdition?layoutMarkerBadge(marker,tol/9):undefined;
+              const badge=layoutMarkerBadge(marker,tol/9);
               if(badge?Math.hypot(w.x-badge.cx,w.z-badge.cz)<=badge.radius+tol/3:marker.segments.some(([x,z,bx,bz])=>segmentDistance(w,{x,z},{x:bx,z:bz})<tol))return '@d/'+marker.id;
             }
             const marked=current.showPitchMarker&&current.sites?.find(r=>r.id===current.selectedSiteId&&(r.markerPitch||r.pitch?.kind==='single'));
@@ -890,7 +932,7 @@ function Scene(input: ViewProps) {
        </group>;
       }))}
       {!stress&&props.mode==='top'&&props.visual?.arrayDimensions&&(()=>{const a=props.arrays.find(a=>a.id===props.selectedId),site=sites.find(r=>a?.id.startsWith(r.id+'/'));return a&&site?<ArrayLocationDimensions array={a} site={site} unit={view.current.span/size.height} viewRotation={effectiveRotation}/>:null;})()}
-      {!stress&&props.mode==='top'&&<>{sites.filter(r=>r.id===props.selectedSiteId||props.pickedSiteIds?.includes(r.id)).map(r=><group key={'selected'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><Band points={footprintLines(r,.12)} width={view.current.span/size.height*5} color="#ffffff" order={11000}/><Band points={footprintLines(r,.13)} width={view.current.span/size.height*2.4} color="#26292e" order={11001}/></group>)}{obstacles.filter(o=>selectedObjSet.has(o.id)).map(o=><group key={'selected'+o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}>
+      {!stress&&props.mode==='top'&&<>{sites.filter(r=>r.id===props.selectedSiteId||props.pickedSiteIds?.includes(r.id)).map(r=><group key={'selected'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><Band points={footprintLines(r,.12)} width={view.current.span/size.height*5} color="#ffffff" order={11000}/><Band points={footprintLines(r,.13)} width={view.current.span/size.height*2.4} color="#2463d6" order={11001}/></group>)}{obstacles.filter(o=>selectedObjSet.has(o.id)).map(o=><group key={'selected'+o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}>
         {(drawing||clean)&&<mesh position={[0,.72,0]} rotation={[-Math.PI/2,0,0]} renderOrder={10950}>
           <FootprintGeometry roof={o} plane/>
           <meshBasicMaterial color={canvasStyle.planObjectSelectedFill} transparent opacity={.24} depthTest={false} depthWrite={false} toneMapped={false}/>
@@ -907,7 +949,7 @@ function Scene(input: ViewProps) {
         <>
           {sites.filter(r=>(!clean||!r.carport)&&(!drawing||r.id!==props.editingSiteId)).map(r=><group key={r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}>{props.mode==='top'&&drawing&&<mesh position={[0,.035,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={r} plane/><meshBasicMaterial color={r.shadingOnly?canvasStyle.planShadingRoof:'#1478db'} transparent opacity={r.shadingOnly?.18:.10} depthWrite={false} toneMapped={false}/></mesh>}<Lines points={footprintLines(r,.025)} color={drawing?(r.shadingOnly?canvasStyle.planShadingEdge:'#3b6998'):(r.shadingOnly?canvasStyle.planShadingEdge:'#94a3b8')}/>{r.pitch&&(()=>{
             const p=r.pitch;
-            if(p.kind==='gable'){
+            if(p.kind!=='single'){
               const {ridges,gutters}=gablePlanLines(r,p);
               const ridgePts=ridges.flatMap(([a,b])=>[a.x,.065,a.z,b.x,.065,b.z]);
               const gutterPts=gutters.flatMap(([a,b])=>[a.x,.062,a.z,b.x,.062,b.z]);
@@ -932,7 +974,7 @@ function Scene(input: ViewProps) {
           <group key={o.id} position={[o.x, props.mode==="top"?0:o.baseHeight??0, o.z]} rotation={[0, o.yaw, 0]}>
             <mesh position={[0,.17,0]} rotation={[-Math.PI/2,0,0]}>
               <FootprintGeometry roof={o} plane/>
-              <meshBasicMaterial color={palette.fill} transparent={drawing||!opaquePlan} opacity={drawing?.25:opaquePlan?1:.38} depthWrite={!drawing&&opaquePlan} toneMapped={false}/>
+              <meshBasicMaterial color={palette.fill} stencilWrite={props.mode==='top'&&!!props.shadowZones?.length} stencilRef={1} stencilZPass={THREE.ReplaceStencilOp} transparent={drawing||!opaquePlan} opacity={drawing?.25:opaquePlan?1:.38} depthWrite={!drawing&&opaquePlan} toneMapped={false}/>
             </mesh>
             <Lines
               points={footprintLines(o,props.mode==="top"?.18:o.height+.01)}
@@ -940,7 +982,7 @@ function Scene(input: ViewProps) {
             />
           </group>
         );})}
-      {!stress&&props.mode==='top'&&obstacles.filter(o=>o.kind==='keepout').map(o=><group key={o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}><mesh position={[0,.24,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={o} plane/><meshBasicMaterial color={planElementColours.keepout.fill} transparent opacity={.20} depthWrite={false} toneMapped={false}/></mesh><Lines points={footprintLines(o,.25)} color={planElementColours.keepout.edge} opacity={.4}/></group>)}
+      {!stress&&props.mode==='top'&&obstacles.filter(o=>o.kind==='keepout').map(o=><group key={o.id} position={[o.x,0,o.z]} rotation={[0,o.yaw,0]}><mesh position={[0,.24,0]} rotation={[-Math.PI/2,0,0]}><FootprintGeometry roof={o} plane/><PlanHatch keepout/></mesh><Lines points={footprintLines(o,.25)} color={planElementColours.keepout.edge} opacity={.4}/></group>)}
       {!stress&&props.mode==='top'&&<group visible={!clean||clean.includeBase}>{props.imageOverlays?.map((item,index)=><OverlayImage key={item.id} item={item} index={index} selected={!!props.editingOverlay&&item.id===props.selectedOverlayId} unit={view.current.span/size.height}/>)}</group>}
       {!stress&&props.mode==='top'&&props.layoutMarker&&<LayoutDirectionMark marker={props.layoutMarker} unit={view.current.span/size.height} tone={props.directionMarkerColor}/>}
       {!clean&&!stress&&props.mode==='top'&&sites.filter(r=>r.carport&&!r.carport.double&&r.markerPitch).map(r=>{const [x,z,bx,bz]=carportColumnEdge(r.width,r.depth,r.markerPitch!),u=view.current.span/size.height,cx=(x+bx)/2,cz=(z+bz)/2,n=Math.hypot(cx,cz)||1,out=u*3;/* just outside the edge, so panels never cover it */return <group key={'column-'+r.id} position={[r.x,0,r.z]} rotation={[0,r.yaw,0]}><group position={[cx+cx/n*out,0,cz+cz/n*out]} rotation={[0,-Math.atan2(bz-z,bx-x),0]}><PitchStroke length={Math.hypot(bx-x,bz-z)} unit={u} tone={canvasStyle.planColumnEdge} opacity={.68}/></group></group>;})}
@@ -950,7 +992,7 @@ function Scene(input: ViewProps) {
       {!stress&&props.mode==='top'&&<CanopyWalkwayPlan arrays={renderArrays} faded={drawing}/>}
       {!detailed &&
         renderArrays.map((a) => (
-          props.mode==='top'?<TopArray map={topCells} key={a.id} a={a} selected={props.selectedId===a.id} conflict={props.issues.some(i=>i.ids.includes(a.id))} faded={drawing}/>:<ArrayMesh
+          props.mode==='top'?<TopArray map={!clean&&!drawing&&!!props.selectedSiteId&&!a.id.startsWith(props.selectedSiteId+'/')&&!props.pickedSiteIds?.some(id=>a.id.startsWith(id+'/'))?mutedCells:topCells} key={a.id} a={a} selected={props.selectedId===a.id} conflict={props.issues.some(i=>i.ids.includes(a.id))} faded={drawing}/>:<ArrayMesh
             key={a.id}
             a={a}
             selected={props.selectedId === a.id}

@@ -1,3 +1,4 @@
+import {flatRoofFootprint} from './flat-roof-shell';
 import {ShapeUtils,Vector2} from 'three';
 import {corners,footprint,PITCHED_PANEL_OFFSET,type Point} from './domain';
 import {carportLayout,carportSpan} from './carport';
@@ -18,6 +19,7 @@ const rectangle=(left:number,top:number,right:number,bottom:number)=>[
 ];
 function roofPlanes(r:RoofDesign,trimParapet=false){
  const {width,depth,outline}=r.roof,x=width/2,z=depth/2;
+ if(r.pitch?.kind==='hip')return gableSlopeTriangles(r.roof,r.pitch).map(item=>item.triangle);
  if(r.pitch?.kind==='gable'){
   if(outline||r.pitch.spans){
    return gableSlopeTriangles(r.roof,r.pitch,trimParapet&&r.wallHeight>0).map(item=>item.triangle);
@@ -92,7 +94,7 @@ export function neighborRoofShadowZones(r:RoofDesign,casters:readonly ShadowCast
  return roofOcclusionZones(r,model,referenceHeight);
 }
 
-export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPanelOcclusion>,referenceHeight:number){
+export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPanelOcclusion>,referenceHeight:number,deckOnly=false){
  if(r.carport){
   // Use the canopy's complete candidate footprint, including panels excluded by
   // the check, so the user can see why an empty part of the canopy was omitted.
@@ -104,10 +106,13 @@ export function roofOcclusionZones(r:RoofDesign,model:ReturnType<typeof createPa
    return model.planeRegions({sx:dx,sz:dz,h:height+PITCHED_PANEL_OFFSET-dx*array.x-dz*array.z},corners(footprint(array)));
   });
  }
- return roofPlanes(r,true).flatMap(face=>{
+ // A reference hatch belongs on the usable surface, not on the wall footprint.
+ const deck=deckOnly&&!r.pitch&&r.wallHeight>0?flatRoofFootprint(r.roof,r.wallHeight).inner:undefined;
+ const faces=deck?ShapeUtils.triangulateShape(deck.map(p=>new Vector2(p.x,p.z)),[]).map(face=>face.map(i=>deck[i])):roofPlanes(r,true);
+ return faces.flatMap(face=>{
   const origin=face[0],center=face.reduce((p,v)=>({x:p.x+v.x/face.length,z:p.z+v.z/face.length}),{x:0,z:0});
   const pitch=r.pitch;
-  const {sx,sz}=pitch?roofGradient(pitch,center.x,center.z):{sx:0,sz:0};
+  const {sx,sz}=pitch?roofGradient(pitch,center.x,center.z,r.roof):{sx:0,sz:0};
   const y=pitch?roofHeight(r.roof,pitch,origin.x,origin.z):0;
   return model.planeRegions({sx,sz,h:y-sx*origin.x-sz*origin.z+referenceHeight},face);
  });

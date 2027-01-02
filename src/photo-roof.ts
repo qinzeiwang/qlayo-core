@@ -1,3 +1,5 @@
+import {hipFaces} from './hip-roof';
+import {insidePolygon} from './polygon';
 import {worldObstacle,type RoofDesign} from './roof-project';
 import {gableSpans,roofHeight,type RoofPitch} from './pitched-roof';
 import {gableSlopeTriangles} from './gable-geometry';
@@ -9,7 +11,7 @@ export function photoRoofHeight(width:number,depth:number,pitch:RoofPitch|undefi
 }
 export function photoRoofVertices(width:number,depth:number,pitch?:RoofPitch,outline?:Footprint['outline']){
  const point=(x:number,z:number)=>[x,photoRoofHeight(width,depth,pitch,x,z),z];
- if(pitch&&(outline||pitch.spans)){
+ if(pitch&&(outline||pitch.spans||pitch.kind==='hip')){
   return new Float32Array(gableSlopeTriangles({width,depth,outline},pitch).flatMap(({triangle:[a,b,c]})=>
    (cross(a,b,c)>0?[a,c,b]:[a,b,c]).flatMap(p=>point(p.x,p.z))));
  }
@@ -29,6 +31,16 @@ export function photoRoofArrays(r:RoofDesign){
 // Intersection is in solver axes: X along 1->2, Y toward 2 from 3, Z up.
 // Each gable facet is intersected separately so equipment height starts on the actual slope.
 export function photoRoofRay(origin:number[],ray:number[],width:number,depth:number,pitch?:RoofPitch){
+ if(pitch?.kind==='hip'){
+  const hits=hipFaces({width,depth},pitch).flatMap(f=>{
+   const denominator=ray[2]-f.sx*ray[0]+f.sz*ray[1];
+   if(Math.abs(denominator)<1e-10)return [];
+   const t=(f.distance({x:origin[0],z:-origin[1]})*f.slope-origin[2])/denominator;
+   const q=origin.map((v,i)=>v+t*ray[i]);
+   return t>0&&insidePolygon({x:q[0],z:-q[1]},f.points)?[{t,q}]:[];
+  });
+  return hits.sort((a,b)=>a.t-b.t)[0]?.q;
+ }
  const span=pitch?.axis==='x'?width:depth,slope=(pitch?.percent??0)/100;
  const facets=pitch?.kind==='gable'?gableSpans({width,depth},pitch).flatMap(({start,end,percent})=>{
   const mid=(start+end)/2,gradient=percent/100;

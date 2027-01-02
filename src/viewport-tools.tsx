@@ -1,7 +1,9 @@
+import {SegmentedControl,Segment} from './segmented-control';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Icon} from './workbench-ui';
 import {AlignMenuButton} from './canvas-selection';
+import {UnitBox} from './unit-input';
 import {AngleInput} from './angle-input';
 import type {AlignEdge} from './area-tools';
 import type {LayoutImageOptions,LayoutImageOrientation,LayoutImageScope,Mode} from './domain';
@@ -18,12 +20,13 @@ type Props={
  eyeLevel:boolean;onToggleEyeLevel?:()=>void;
  displayOpen:boolean;sunOpen:boolean;
  showPlanShade:boolean;onTogglePlanShade:()=>void;
- /** Buttons of the loaded modules (e.g. photo match and electrical). */
+ /** Buttons of the loaded modules. */
  tools:ViewportTool[];
  onTop:()=>void;on3d:()=>void;onSelectMode:()=>void;onTogglePan:()=>void;onFit:()=>void;
  viewRotation?:number;horizonActive?:boolean;onViewRotation?:(deg:number)=>void;onToggleHorizon?:()=>void;onResetRotation?:()=>void;
  onDownload:(options:LayoutImageOptions)=>void;downloadDisabled:boolean;
  downloadSiteId?:string;downloadHasBase:boolean;downloadBaseVisible:boolean;downloadGridVisible:boolean;
+ underlayHidden?:boolean;onToggleUnderlay?:()=>void;
  onToggleDisplay?:()=>void;onToggleSun:()=>void;
  /** 2D measuring: the tool in use, how many measurements are shown, and their buttons. */
  measureTool:MeasureTool|null;measureCount:number;onMeasure:(tool:MeasureTool)=>void;onClearMeasures:()=>void;
@@ -45,30 +48,37 @@ export function ViewportTools(p:Props){
   return()=>{observer.disconnect();viewport.style.removeProperty('--canvas-toolbar-height');};
  },[]);
  return <div ref={toolbar} className="viewport-tools canvas-island" role="toolbar" aria-label={tx('画布工具')}>
-  <nav className="island-seg" aria-label={tx('视角')}>
-   <button title={tx('俯视布置')} aria-label={tx('俯视布置')} className={p.mode === "top" ? "active" : ""} disabled={p.drawing} onClick={p.onTop}>2D</button>
-   <button title={tx('三维查看')} aria-label={tx('三维查看')} className={p.mode === "3d" ? "active" : ""} disabled={p.drawing} onClick={p.on3d}>3D</button>
-  </nav>
-  {p.mode==='3d'&&p.onToggleEyeLevel&&<button className={`icon-button ${p.eyeLevel?'active':''}`} data-tooltip={tx('人视角：站在地面看')} aria-label={tx('人视角')} aria-pressed={p.eyeLevel} disabled={p.running} onClick={p.onToggleEyeLevel}><Icon name="walk"/></button>}
-  {p.mode==='top'&&<button className={`icon-button ${!p.drawing&&p.navigationMode==='select'&&!p.measureTool?'active':''}`} data-tooltip={tx('选择与移动')} aria-label={tx('选择与移动')} aria-pressed={!p.drawing&&p.navigationMode==='select'&&!p.measureTool} disabled={p.running||p.drawing} onClick={p.onSelectMode}><Icon name="pointer"/></button>}
-  <button className={`icon-button ${p.navigationMode==='pan'?'active':''}`} data-tooltip={tx('平移画布')} aria-label={tx('平移画布')} aria-pressed={p.navigationMode==='pan'} disabled={p.running} onClick={p.onTogglePan}><Icon name="pan"/></button>
-  <button className="icon-button" data-tooltip={tx('适应窗口')} aria-label={tx('适应窗口')} disabled={p.running} onClick={p.onFit}><Icon name="frame" /></button>
-  {p.mode==='top'&&!p.viewOnly&&(p.onViewRotation||p.onToggleHorizon)&&<CanvasRotateMenu viewRotation={p.viewRotation??0} horizonActive={!!p.horizonActive} disabled={p.running||(!!p.drawing&&!p.horizonActive)} onViewRotation={p.onViewRotation} onToggleHorizon={p.onToggleHorizon} onResetRotation={p.onResetRotation}/>}
-  {p.mode==='top'&&p.align&&<><span className="tool-divider" aria-hidden="true"/><AlignMenuButton className="icon-button" count={p.align.count} keyName={p.align.keyName} disabled={p.running||p.drawing} onAlign={p.align.onAlign}/></>}
-  <span className="tool-divider" aria-hidden="true"/>
-  <button className={`icon-button ${p.measureTool==='distance'?'active':''}`} data-tooltip={tx('测距离')} aria-label={tx('测距离')} aria-pressed={p.measureTool==='distance'} disabled={p.mode==='3d'||p.running||p.drawing} onClick={()=>p.onMeasure('distance')}><Icon name="ruler"/></button>
-  <button className={`icon-button ${p.measureTool==='area'?'active':''}`} data-tooltip={tx('测面积')} aria-label={tx('测面积')} aria-pressed={p.measureTool==='area'} disabled={p.mode==='3d'||p.running||p.drawing} onClick={()=>p.onMeasure('area')}><Icon name="measure-area"/></button>
-  {p.measureCount>0&&<button className="icon-button" data-tooltip={tx('清除测量')} aria-label={tx('清除测量')} disabled={p.drawing} onClick={p.onClearMeasures}><Icon name="eraser"/></button>}
-  {(p.onToggleDisplay||(!p.viewOnly&&p.mode==='3d'))&&<span className="tool-divider" aria-hidden="true"/>}
-  {p.onToggleDisplay&&<button className={`icon-button ${p.displayOpen?'active':''}`} data-display-trigger data-tooltip={tx('显示设置')} aria-label={tx('显示设置')} aria-expanded={p.displayOpen} disabled={p.drawing} onClick={p.onToggleDisplay}><Icon name="layers"/></button>}
-  {p.mode==='top'&&!p.viewOnly&&<button type="button" className={`icon-button ${p.showPlanShade?'active':''}`}
-   aria-label={tx('阴影区域')} aria-pressed={p.showPlanShade} disabled={p.drawing}
-   data-tooltip={p.showPlanShade?tx('隐藏阴影区域'):tx('显示阴影区域（校核时段参考投影）')} onClick={p.onTogglePlanShade}><Icon name="sun"/></button>}
-  {!p.viewOnly&&<>{p.mode==='3d'&&<><button className={`icon-button ${p.sunOpen?'active':''}`} data-display-trigger data-tooltip={tx('日照与阴影')} aria-label={tx('日照与阴影')} aria-expanded={p.sunOpen} disabled={p.drawing} onClick={p.onToggleSun}><Icon name="sun"/></button>
-  <span className="tool-divider" aria-hidden="true"/></>}
-  {p.mode==='top'&&p.onToggleDisplay&&p.tools.length>0&&<span className="tool-divider" aria-hidden="true"/>}
-  {[...p.tools].sort((a,b)=>Number(!!b.leading)-Number(!!a.leading)).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}</>}
-  <LayoutImageMenu mode={p.mode} viewRotation={p.viewRotation??0} disabled={!!p.drawing||p.running||p.downloadDisabled} siteId={p.downloadSiteId} hasBase={p.downloadHasBase} baseVisible={p.downloadBaseVisible} gridVisible={p.downloadGridVisible} onDownload={p.onDownload}/>
+  <SegmentedControl size="tool" className="island-seg" label={tx('视角')}>
+   <Segment data-tooltip={tx('俯视布置')} aria-label={tx('俯视布置')} selected={p.mode === "top"} disabled={p.drawing} onClick={p.onTop}>2D</Segment>
+   <Segment data-tooltip={tx('三维查看')} aria-label={tx('三维查看')} selected={p.mode === "3d"} disabled={p.drawing} onClick={p.on3d}>3D</Segment>
+  </SegmentedControl>
+  <div className="canvas-tool-group" role="group" aria-label={tx('画布导航')}>
+   {p.mode==='3d'&&p.onToggleEyeLevel&&<button className={`icon-button ${p.eyeLevel?'active':''}`} data-tooltip={tx('人视角：站在地面看')} aria-label={tx('人视角')} aria-pressed={p.eyeLevel} disabled={p.running} onClick={p.onToggleEyeLevel}><Icon name="walk"/></button>}
+   {p.mode==='top'&&<button className={`icon-button ${!p.drawing&&p.navigationMode==='select'&&!p.measureTool?'active':''}`} data-tooltip={tx('选择与移动')} aria-label={tx('选择与移动')} aria-pressed={!p.drawing&&p.navigationMode==='select'&&!p.measureTool} disabled={p.running||p.drawing} onClick={p.onSelectMode}><Icon name="pointer"/></button>}
+   <button className={`icon-button ${p.navigationMode==='pan'?'active':''}`} data-tooltip={tx('平移画布')} aria-label={tx('平移画布')} aria-pressed={p.navigationMode==='pan'} disabled={p.running} onClick={p.onTogglePan}><Icon name="pan"/></button>
+   <button className="icon-button" data-tooltip={tx('适应窗口')} aria-label={tx('适应窗口')} disabled={p.running} onClick={p.onFit}><Icon name="frame" /></button>
+   {p.mode==='top'&&!p.viewOnly&&(p.onViewRotation||p.onToggleHorizon)&&<CanvasRotateMenu viewRotation={p.viewRotation??0} horizonActive={!!p.horizonActive} disabled={p.running||(!!p.drawing&&!p.horizonActive)} onViewRotation={p.onViewRotation} onToggleHorizon={p.onToggleHorizon} onResetRotation={p.onResetRotation}/>}
+  </div>
+  {p.mode==='top'&&<div className="canvas-tool-group" role="group" aria-label={tx('对齐与测量')}>
+   {p.align&&<AlignMenuButton className="icon-button" count={p.align.count} keyName={p.align.keyName} disabled={p.running||p.drawing} onAlign={p.align.onAlign}/>}
+   <button className={`icon-button ${p.measureTool==='distance'?'active':''}`} data-tooltip={tx('测距离')} aria-label={tx('测距离')} aria-pressed={p.measureTool==='distance'} disabled={p.running||p.drawing} onClick={()=>p.onMeasure('distance')}><Icon name="ruler"/></button>
+   <button className={`icon-button ${p.measureTool==='area'?'active':''}`} data-tooltip={tx('测面积')} aria-label={tx('测面积')} aria-pressed={p.measureTool==='area'} disabled={p.running||p.drawing} onClick={()=>p.onMeasure('area')}><Icon name="measure-area"/></button>
+   {p.measureCount>0&&<button className="icon-button" data-tooltip={tx('清除测量')} aria-label={tx('清除测量')} disabled={p.drawing} onClick={p.onClearMeasures}><Icon name="eraser"/></button>}
+  </div>}
+  {(p.onToggleDisplay||!p.viewOnly)&&<div className="canvas-tool-group" role="group" aria-label={tx('显示与阴影')}>
+   {p.mode==='top'&&!p.viewOnly&&p.onToggleUnderlay&&<button type="button" className="icon-button"
+    data-tooltip={p.underlayHidden?tx('显示全部底图'):tx('隐藏全部底图')} aria-label={p.underlayHidden?tx('显示全部底图'):tx('隐藏全部底图')}
+    onClick={p.onToggleUnderlay}><Icon name={p.underlayHidden?'eye-off':'eye'}/></button>}
+   {p.onToggleDisplay&&<button className={`icon-button ${p.displayOpen?'active':''}`} data-display-trigger data-tooltip={tx('显示设置')} aria-label={tx('显示设置')} aria-expanded={p.displayOpen} disabled={p.drawing} onClick={p.onToggleDisplay}><Icon name="layers"/></button>}
+   {p.mode==='top'&&!p.viewOnly&&<button type="button" className={`icon-button ${p.showPlanShade?'active':''}`}
+    aria-label={tx('阴影区域')} aria-pressed={p.showPlanShade} disabled={p.drawing}
+    data-tooltip={p.showPlanShade?tx('隐藏阴影区域'):tx('显示阴影区域（校核时段参考投影）')} onClick={p.onTogglePlanShade}><Icon name="sun"/></button>}
+   {!p.viewOnly&&p.mode==='3d'&&<button className={`icon-button ${p.sunOpen?'active':''}`} data-display-trigger data-tooltip={tx('日照与阴影')} aria-label={tx('日照与阴影')} aria-expanded={p.sunOpen} disabled={p.drawing} onClick={p.onToggleSun}><Icon name="sun"/></button>}
+  </div>}
+  <div className="canvas-tool-group" role="group" aria-label={tx('分析与输出')}>
+   {!p.viewOnly&&[...p.tools].sort((a,b)=>Number(!!b.leading)-Number(!!a.leading)).map(t=>toolButton({...t,disabled:t.disabled||!!p.drawing}))}
+   <LayoutImageMenu mode={p.mode} viewRotation={p.viewRotation??0} disabled={!!p.drawing||p.running||p.downloadDisabled} siteId={p.downloadSiteId} hasBase={p.downloadHasBase} baseVisible={p.downloadBaseVisible} gridVisible={p.downloadGridVisible} onDownload={p.onDownload}/>
+  </div>
  </div>;
 }
 
@@ -129,10 +139,9 @@ function CanvasRotateMenu({viewRotation,horizonActive,disabled,onViewRotation,on
    <header><strong>{tx('旋转画布')}</strong><button className="icon-button" type="button" aria-label={tx('关闭')} onClick={close}><Icon name="close"/></button></header>
    <label className="canvas-rotate-field">
     <span>{tx('旋转角度')}</span>
-    <span className="canvas-rotate-input">
+    <span className="canvas-rotate-input unit-field"><UnitBox unit="°">
      <AngleInput label={tx('画布旋转角度 °')} value={viewRotation} onCommit={n=>onViewRotation?.(normalizeAngle(n))} onEnter={close}/>
-     <small>°</small>
-    </span>
+    </UnitBox></span>
    </label>
    <div className="canvas-rotate-actions">
     {onToggleHorizon&&<button type="button" className="canvas-rotate-action" onClick={()=>{setOpen(false);onToggleHorizon();}}><Icon name="horizon-pick"/><span>{tx('图上标定水平')}</span></button>}
@@ -192,15 +201,15 @@ function LayoutImageMenu({mode,viewRotation,disabled,siteId,hasBase,baseVisible,
    onClick={()=>{if(!open){setScope('fit');setOrientation('north');setIncludeBase(baseVisible);setIncludeLabels(true);setIncludeGrid(gridVisible);}setOpen(v=>!v);}}><Icon name="capture-layout"/></button>
   {viewport&&createPortal(<section ref={panel} className="image-overlay-panel layout-image-menu" id={panelId} role="dialog" aria-label={tx('下载图片')}>
    <header><strong>{tx('下载图片')}</strong><button className="icon-button" type="button" aria-label={tx('关闭')} onClick={close}><Icon name="close"/></button></header>
-   <div className="seg-track layout-image-scope" role="group" aria-label={tx('导出范围')}>
-    <button className="seg-btn" type="button" aria-pressed={selectedScope==='fit'} onClick={()=>setScope('fit')}>{tx('适应窗口')}</button>
-    <button className="seg-btn" type="button" aria-pressed={selectedScope==='screen'} onClick={()=>setScope('screen')}>{tx('当前屏幕')}</button>
-    {top&&<button className="seg-btn" type="button" aria-pressed={selectedScope==='site'} disabled={!siteId} onClick={()=>setScope('site')}>{tx('当前屋面')}</button>}
-   </div>
-   {top&&<div className="seg-track layout-image-scope" role="group" aria-label={tx('导出方向')}>
-    <button className="seg-btn" type="button" aria-pressed={orientation==='north'} onClick={()=>setOrientation('north')}>{tx('按正北方向')}</button>
-    <button className="seg-btn" type="button" aria-pressed={orientation==='current'} disabled={!rotated} onClick={()=>setOrientation('current')}>{tx('按当前视角')}</button>
-   </div>}
+   <SegmentedControl size="fill" className="layout-image-scope" label={tx('导出范围')}>
+    <Segment selected={selectedScope==='fit'} onClick={()=>setScope('fit')}>{tx('适应窗口')}</Segment>
+    <Segment selected={selectedScope==='screen'} onClick={()=>setScope('screen')}>{tx('当前屏幕')}</Segment>
+    {top&&<Segment selected={selectedScope==='site'} disabled={!siteId} onClick={()=>setScope('site')}>{tx('当前屋面')}</Segment>}
+   </SegmentedControl>
+   {top&&<SegmentedControl size="wide" className="layout-image-scope" label={tx('导出方向')}>
+    <Segment selected={orientation==='north'} onClick={()=>setOrientation('north')}>{tx('按正北方向')}</Segment>
+    <Segment selected={orientation==='current'} disabled={!rotated} onClick={()=>setOrientation('current')}>{tx('按当前视角')}</Segment>
+   </SegmentedControl>}
    <div className="layout-image-options">
     {top&&<>
     <label>{tx('包含底图')}<input type="checkbox" checked={includeBase&&hasBase} disabled={!hasBase} onChange={e=>setIncludeBase(e.target.checked)}/></label>

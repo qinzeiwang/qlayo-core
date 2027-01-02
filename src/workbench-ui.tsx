@@ -1,12 +1,14 @@
 import {IconCrop,IconRectangle,IconLogout,IconUser,IconMinus,IconArrowForwardUp,IconCheck,IconHome,IconMap,IconDots,IconChartBar,IconAdjustmentsHorizontal,IconPointer,IconArrowLeft,IconTrash,IconPlus,IconFolderOpen,IconDeviceFloppy,IconFileText,IconBox,IconLayoutGrid,IconAngle,IconArrowsHorizontal,IconLayoutGridAdd,IconSun,IconStack2,IconX,IconChevronDown,IconArrowBackUp,IconMaximize,IconInfoCircle,IconMenu2,IconHandMove,IconZoomIn,IconZoomOut,IconAlertTriangle,IconCopy} from '@tabler/icons-react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties,ReactNode } from 'react';
 import {IconRefresh,IconRuler2,IconPolygon,IconEraser,IconRotateRectangle,IconArrowBarDown,IconNavigation,IconCamera,IconPhotoPlus,IconPhotoOff,IconArrowRight,IconEye,IconEyeOff,IconWalk,IconPencil,IconSparkles,IconLanguage,IconBolt,IconMapPinPlus,IconLadder,IconShovel,IconServerBolt,IconArrowsMove} from '@tabler/icons-react';
-import {tx} from './i18n';
 
-export function ModeSwitch({checked,label,onToggle,offLabel=tx('自动'),onLabel=tx('手动')}:{checked:boolean;label:string;onToggle:()=>void;offLabel?:string;onLabel?:string}){
- return <button type="button" className="layout-mode-switch" role="switch" aria-label={label} aria-checked={checked} onClick={onToggle}>
-  <i aria-hidden="true"/><span>{checked?onLabel:offLabel}</span>
- </button>;
+export function SettingSwitch({label,leading,hint,checked,disabled,onChange}:{
+ label:string;leading?:ReactNode;hint?:string;checked:boolean;disabled?:boolean;onChange:(enabled:boolean)=>void;
+}){
+ return <label className="setting-switch" title={hint}>
+  <span>{leading}{label}</span>
+  <input type="checkbox" role="switch" aria-description={hint} aria-label={label} checked={checked} disabled={disabled} onChange={e=>onChange(e.currentTarget.checked)}/>
+ </label>;
 }
 
 const roofPaths:Record<string,string>={
@@ -26,6 +28,7 @@ const roofPaths:Record<string,string>={
  'roof':'M3 9h18 M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-10 M6 6.5l4 -2.5 M14 6.5l4 -2.5 M10 21v-4a1 1 0 0 1 1 -1h2a1 1 0 0 1 1 1v4',
  'flat-roof':'M3 8h18 M5 8v12h14V8 M3 5h18',
  'single-roof':'M3 10l18 -5 M5 9.5v10.5h14V5.5',
+ 'hip-roof':'M2 5h20v14H2z M2 5l6 7-6 7 M8 12h8l6-7 M16 12l6 7',
  'gable-roof':'M3 11l9 -7l9 7 M5 10v10h14V10',
  'multi-gable-roof':'M2 12l5 -5l5 5l5 -5l5 5 M4 11v9h16v-9',
  'obstacle-building':'M4 20h16 M6 20V5h12v15 M6 10l5 -5 M6 16l11 -11 M10 20l8 -8',

@@ -1,3 +1,5 @@
+import {hipLines,hipIntersection} from './hip-roof';
+import {insidePolygon} from './polygon';
 import {corners,type Obstacle} from './domain';
 import {gableSpans,roofHeight,type RoofPitch} from './pitched-roof';
 import type {SunRay} from './solar';
@@ -5,6 +7,18 @@ import {annexParapets,shadowZones} from './shadow-zones';
 export function buildingTop(roof:{width:number;depth:number},pitch:RoofPitch|undefined,o:Obstacle){
  if(!pitch)return o.height;
  const points=corners(o);
+ if(pitch.kind==='hip'){
+  const outline=points.slice();
+  for(const [a,b] of hipLines(roof,pitch)){
+   if(insidePolygon(a,outline))points.push(a);
+   if(insidePolygon(b,outline))points.push(b);
+   for(let i=0;i<outline.length;i++){
+    const c=outline[i],d=outline[(i+1)%outline.length];
+    const t=hipIntersection(a,b,c,d);
+    if(t!==undefined)points.push({x:a.x+t*(b.x-a.x),z:a.z+t*(b.z-a.z)});
+   }
+  }
+ }
  if(pitch.kind==='gable'){
   const ridges=gableSpans(roof,pitch).map(s=>(s.start+s.end)/2);
   const count=points.length;

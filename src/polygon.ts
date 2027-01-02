@@ -1,5 +1,6 @@
 import type {Point} from './domain';
 import {tx} from './i18n';
+export const MAX_OUTLINE_VERTICES=256;
 export type Footprint={width:number;depth:number;outline?:Point[]};
 const eps=1e-7;
 export const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x);
@@ -14,7 +15,7 @@ export function polygonContains(outer:Point[],inner:Point[],margin=0){
  for(let j=0;j<outer.length;j++){const c=outer[j],d=outer[(j+1)%outer.length];if(intersects(a,b,c,d))return false;if(margin>0&&Math.min(segmentDistance(a,c,d),segmentDistance(b,c,d),segmentDistance(c,a,b),segmentDistance(d,a,b))<margin-eps)return false;}}
  return true;
 }
-export function validOutline(r:Footprint){const p=r.outline;if(p===undefined)return true;if(!Array.isArray(p)||p.length<3||p.length>64||p.some(v=>!v||!Number.isFinite(v.x)||!Number.isFinite(v.z)||Math.abs(v.x)>r.width/2+eps||Math.abs(v.z)>r.depth/2+eps)||Math.abs(signedArea(p))<1)return false;
+export function validOutline(r:Footprint){const p=r.outline;if(p===undefined)return true;if(!Array.isArray(p)||p.length<3||p.length>MAX_OUTLINE_VERTICES||p.some(v=>!v||!Number.isFinite(v.x)||!Number.isFinite(v.z)||Math.abs(v.x)>r.width/2+eps||Math.abs(v.z)>r.depth/2+eps)||Math.abs(signedArea(p))<1)return false;
  for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];if(Math.hypot(a.x-b.x,a.z-b.z)<.05)return false;for(let j=i+1;j<p.length;j++){if(j===i+1||(i===0&&j===p.length-1))continue;const c=p[j],d=p[(j+1)%p.length];if(intersects(a,b,c,d)||Math.min(segmentDistance(a,c,d),segmentDistance(b,c,d),segmentDistance(c,a,b),segmentDistance(d,a,b))<eps)return false;}}
  return true;
 }

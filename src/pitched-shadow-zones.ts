@@ -39,7 +39,7 @@ export function pitchedShadowZones(roof:Footprint,objects:Obstacle[],pitch:RoofP
    });
   })
   :[(()=>{
-   const g=roofGradient(pitch,0,0),h0=roofHeight(roof,pitch,0,0)+referenceHeight;
+   const g=roofGradient(pitch,0,0,roof),h0=roofHeight(roof,pitch,0,0)+referenceHeight;
    return {sx:g.sx,sz:g.sz,h0,lo:-Infinity,hi:Infinity};
   })()];
  return casters.flatMap(({id,name,base,top})=>{

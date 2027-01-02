@@ -53,7 +53,7 @@ export function contactFacadeCuts(outer:Point[],solids:ContactSolid[],top:number
 export function roofContact(site:SceneSite):RoofContact{
  const pitch=site.pitch;
  if(pitch){
-  if(site.outline||pitch.spans){
+  if(site.outline||pitch.spans||pitch.kind==='hip'){
    const outer=gableOuterLoop(site);
    const wall=pitch.kind==='gable'&&site.wallHeight>0?site.wallHeight:0;
    const deck=wall>0?insetRoof(outer,.2).inner:outer;

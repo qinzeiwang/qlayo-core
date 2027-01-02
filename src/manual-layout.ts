@@ -1,19 +1,23 @@
-import {localLayoutAzimuth,tableSpacing} from './auto-layout';
-import {defaultModule,DEFAULT_FRONT_HEIGHT,footprint,geometry,overlaps,type ModuleSpec,type Point,type PVArray} from './domain';
+import {hipFace} from './hip-roof';
+import {layoutAzimuth,localLayoutAzimuth,tableSpacing} from './auto-layout';
+import {buildingTop} from './building-top';
+import {annexFrontHeight,corners,defaultModule,DEFAULT_FRONT_HEIGHT,footprint,geometry,overlaps,type ModuleSpec,type Point,type PVArray} from './domain';
 import {tx} from './i18n';
 import {newId} from './ids';
 import {gableSpans,roofGradient,roofHeight,type RoofPitch} from './pitched-roof';
-import {polygonsOverlap} from './polygon';
+import {insidePolygon,polygonsOverlap} from './polygon';
 import {MAX_ARRAY_PANELS,MAX_FLAT_TABLE_ROWS} from './project-limits';
 import {toLocal,toWorld,type RoofDesign} from './roof-project';
 
-export const manualRoofArray=(a:PVArray)=>!a.mounting&&!a.hostObstacleId;
+// Automatic annex arrays stay locked. Manual additions on the same top remain editable.
+export const manualRoofArray=(a:PVArray)=>!a.mounting&&(!a.hostObstacleId||!!a.manualGroupId);
 const frame=(a:PVArray)=>({x:a.x,z:a.z,yaw:geometry(a).yaw});
 const group=(a:PVArray)=>a.manualGroupId??a.id;
 const epsilon=1e-7;
 const mergeTol=1e-4;
 
 function slopeFacet(roof:{width:number;depth:number},pitch:RoofPitch,p:Point){
+ if(pitch.kind==='hip')return hipFace(roof,pitch,p).i;
  if(pitch.kind==='single')return 'single';
  const spans=gableSpans(roof,pitch),t=pitch.axis==='x'?p.x:p.z;
  let index=spans.length-1;
@@ -82,7 +86,7 @@ export function removeManualPanels(arrays:PVArray[],cells:ManualCell[]){
 }
 
 function tryMergePair(a:PVArray,b:PVArray):PVArray|undefined{
- if(!manualRoofArray(a)||!manualRoofArray(b))return;
+ if(a.hostObstacleId!==b.hostObstacleId||!manualRoofArray(a)||!manualRoofArray(b))return;
  const ma=a.module??defaultModule,mb=b.module??defaultModule;
  if(!sameModuleSpec(ma,mb)||a.portrait!==b.portrait||!!a.connectedRows!==!!b.connectedRows
   ||!sameAzimuth(a.azimuth,b.azimuth)||Math.abs(a.tilt-b.tilt)>1e-5
@@ -153,7 +157,10 @@ export function mergeManualArrays(arrays:PVArray[]):PVArray[]{
 }
 
 export function addManualPanel(arrays:PVArray[],panel:PVArray):PVArray[]{
- return mergeManualArrays([...arrays,{...panel,id:newId()}]);
+ const id=newId();
+ const added={...panel,id};
+ if(added.hostObstacleId)added.manualGroupId??=id;
+ return mergeManualArrays([...arrays,added]);
 }
 
 export function manualCandidateBlocked(arrays:PVArray[],candidate:PVArray){
@@ -181,24 +188,31 @@ export function polygonHitsManualBox(points:Point[],box:ReturnType<typeof manual
 
 function shapeAt(r:RoofDesign,seed:PVArray,center:Point):PVArray{
  const a={...seed,...center,rows:1,columns:1,id:'manual-preview'};
- if(!r.pitch)return a;
- const {sx,sz}=roofGradient(r.pitch,center.x,center.z);
+ if(!r.pitch||a.hostObstacleId)return a;
+ const {sx,sz}=roofGradient(r.pitch,center.x,center.z,r.roof);
  const {yaw}=geometry(a);
  return {...a,tilt:0,surface:{sx:sx*Math.cos(yaw)-sz*Math.sin(yaw),
   sz:sx*Math.sin(yaw)+sz*Math.cos(yaw),height:roofHeight(r.roof,r.pitch,center.x,center.z)}};
 }
 
 export function manualCandidate(r:RoofDesign,arrays:PVArray[],at:Point,roofYaw:number):PVArray{
- const o=r.layoutOptions;
- const defaultGap=r.pitch?undefined:tableSpacing({...o,module:r.moduleSpec,roofYaw},r.roof).actual;
+ const tops=r.obstacles.filter(h=>h.kind!=='keepout'&&h.topLayout?.enabled).map(h=>({host:h,outline:corners(h)}));
+ const hostAt=(p:Point)=>tops.find(t=>insidePolygon(p,t.outline))?.host;
+ const host=hostAt(at);
+ const pitch=host?undefined:r.pitch;
+ const parent={...r.layoutOptions,roofYaw};
+ // Match the flat local frame used by auto-layout for an annex on either roof type.
+ const o=host?{...parent,frontHeight:annexFrontHeight(host.topLayout),tilt:host.topLayout!.tilt,roofYaw:roofYaw+host.yaw,
+  ...(parent.roofEdge!==undefined?{roofEdge:undefined,azimuth:layoutAzimuth(parent,r.roof)}:{})}:parent;
+ const defaultGap=pitch?undefined:tableSpacing({...o,module:r.moduleSpec},host??r.roof).actual;
  const base:PVArray={...at,id:'manual-preview',name:tx('手动阵列'),module:r.moduleSpec,rows:1,columns:1,
-  portrait:true,tilt:o.tilt,connectedRows:true,frontHeight:o.frontHeight??DEFAULT_FRONT_HEIGHT,
+  portrait:pitch?.kind==='hip'?o.portrait:true,tilt:o.tilt,connectedRows:true,frontHeight:o.frontHeight??DEFAULT_FRONT_HEIGHT,
   ...(defaultGap!==undefined?{rowGap:defaultGap}:{}),
-  azimuth:r.pitch?(o.portrait?180:270):localLayoutAzimuth({...o,roofYaw},r.roof)};
+  ...(host?{hostObstacleId:host.id,elevation:buildingTop(r.roof,r.pitch,host)}:{}),
+  azimuth:pitch?.kind==='hip'?hipFace(r.roof,pitch,at).azimuth:pitch?(o.portrait?180:270):localLayoutAzimuth(o,host??r.roof)-(host?.yaw??0)*180/Math.PI};
  const initial=shapeAt(r,base,at);
  let panel=initial,nearest=Infinity;
- const eligible=arrays.filter(manualRoofArray);
- const pitch=r.pitch;
+ const eligible=arrays.filter(a=>!a.mounting&&a.hostObstacleId===host?.id);
  const atFacet=pitch?slopeFacet(r.roof,pitch,at):undefined;
  const maxTableRows=Math.max(1,o.tableRows??1);
  for(const a of eligible){
@@ -207,7 +221,7 @@ export function manualCandidate(r:RoofDesign,arrays:PVArray[],at:Point,roofYaw:n
   const unit=shapeAt(r,a,a),size=geometry(unit),local=toLocal(at,frame(a));
   const stepX=(g.width+m.gap*(a.surface?1/Math.hypot(1,a.surface.sx):1))/a.columns;
   const multiRow=!pitch&&!!a.connectedRows&&(a.rows>1||(a.tableHeightOffset??0)>epsilon||maxTableRows>1);
-  const flatRowGap=a.rowGap??tableSpacing({...o,module:m,roofYaw},r.roof).actual;
+  const flatRowGap=a.rowGap??tableSpacing({...o,module:m},host??r.roof).actual;
   const connectedStepZ=a.rows>1?g.panels[a.columns].z-sample.z
    :size.depth+(a.surface?m.gap/Math.hypot(1,a.surface.sz):m.gap*Math.cos(g.tilt));
   const stepZ=a.surface||multiRow?connectedStepZ:size.depth+flatRowGap;
@@ -236,6 +250,7 @@ export function manualCandidate(r:RoofDesign,arrays:PVArray[],at:Point,roofYaw:n
   }
 
   const worldCenter=toWorld({x,z},frame(a));
+  if(hostAt(worldCenter)!==host)continue;
   if(pitch&&slopeFacet(r.roof,pitch,worldCenter)!==atFacet)continue;
 
   const candidate=shapeAt(r,a,worldCenter);
@@ -244,7 +259,7 @@ export function manualCandidate(r:RoofDesign,arrays:PVArray[],at:Point,roofYaw:n
   const rank=distance+edgeDist;
   if(rank>=nearest)continue;
   const joinsGroup=rank<=2*Math.max(stepX,stepZ)&&(a.surface?true:multiRow?inConnectedBand:row===0);
-  panel={...candidate,name:tx('手动阵列'),manualGroupId:joinsGroup?group(a):undefined,
+  panel={...candidate,...(host?{frontHeight:o.frontHeight}:{}),name:tx('手动阵列'),manualGroupId:joinsGroup?group(a):undefined,
    tableHeightOffset:inConnectedBand&&joinsGroup&&retainedHeight>epsilon?retainedHeight:undefined};
   nearest=rank;
  }

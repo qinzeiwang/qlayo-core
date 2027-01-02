@@ -12,7 +12,7 @@
   /* Text */
   --pv-text: #141518;
   --pv-text-secondary: #5a5e66;
-  --pv-text-tertiary: #8e939e;
+  --pv-text-tertiary: #626974;
   --pv-text-inverse: #ffffff;
 
   /* Lines */
@@ -59,12 +59,43 @@
   --pv-space-6: 32px;
   --pv-space-7: 48px;
 
+  /* Workbench typography, icons and interaction targets */
+  --pv-caption: 400 var(--pv-text-xs)/16px var(--pv-font-sans);
+  --pv-label: 400 var(--pv-text-sm)/18px var(--pv-font-sans);
+  --pv-icon-field: 16px;
+  --pv-icon-rail: 20px;
+  --pv-target-min: var(--pv-space-5);
+  --pv-label-gap: var(--pv-space-2);
+  --pv-inline-gap: var(--pv-space-1);
+
   /* Geometry */
   --pv-radius-xs: 4px;
   --pv-radius-sm: 6px;
   --pv-radius-md: 8px;
   --pv-radius-lg: 10px;
   --pv-radius-pill: 999px;
+  /* Compact forms: each row already contributes 4px above and below its field. */
+  /* Inspector control widths. XS is reserved for a mode + value pair. */
+  --pv-field-width-xs: 76px;
+  --pv-field-width-s: 88px;
+  --pv-field-width-m: 104px;
+  --pv-field-width-l: 144px;
+  --pv-field-width-xl: 100%;
+  --pv-field-focus: #2764e1;
+  --pv-field-focus-ring: color-mix(in srgb,var(--pv-field-focus) 14%,transparent);
+  --pv-disabled-opacity: .45;
+  --pv-status-info: #1959ba;
+  --pv-status-warning: #935400;
+  --pv-status-error: #b32335;
+  --pv-status-success: #12694b;
+  --pv-field-height: var(--pv-space-5);
+  --pv-field-gap: var(--pv-space-2);
+  --pv-field-inset: calc(var(--pv-field-gap) / 2);
+  --pv-row-height: calc(var(--pv-field-height) + var(--pv-field-gap));
+  --pv-heading-height: var(--pv-space-5);
+  --pv-group-gap: calc(var(--pv-space-4) + var(--pv-space-1));
+  --pv-after-row: calc(var(--pv-group-gap) - var(--pv-field-inset));
+
   --pv-control-sm: 30px;
   --pv-control-md: 36px;
   --pv-control-lg: 44px;
@@ -101,7 +132,7 @@
   --pv-surface-raised: #1d1e22;
   --pv-text: #f0f0f2;
   --pv-text-secondary: #aaacb3;
-  --pv-text-tertiary: #747780;
+  --pv-text-tertiary: #a2a8b2;
   --pv-border: #2b2d32;
   --pv-border-strong: #3b3e45;
   --pv-divider: rgba(255, 255, 255, 0.08);
@@ -113,6 +144,11 @@
   --pv-success-soft: #18372b;
   --pv-warning-soft: #3a2c17;
   --pv-danger-soft: #3d2022;
+  --pv-field-focus: #8cb5ff;
+  --pv-status-info: #94bdff;
+  --pv-status-warning: #ffc675;
+  --pv-status-error: #ffabb3;
+  --pv-status-success: #81dab1;
   --pv-info-soft: #202d42;
   --pv-shadow-float: 0 10px 32px rgba(0, 0, 0, 0.38);
   --pv-shadow-modal: 0 20px 64px rgba(0, 0, 0, 0.52);

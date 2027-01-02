@@ -14,8 +14,8 @@ import {trimHostEdges,trimHostTop,type ContactSolid} from './roof-contact-geomet
 const colors={wall:'#f6f7f8',frame:'#475569',glass:'#334155',door:'#cbd5e1',canopy:'#cbd5e1',steel:'#94a3b8'};
 const maquetteColors={wall:'#d4d8de',frame:'#64748b',glass:'#999f9e',door:'#e2e5ea',canopy:'#e5e8ec',steel:'#969c9c'};
 export function PitchedMesh({site:r,northAngle=0,roofFinish='varied',maquette=false,showShadows=false,selected=false,siteId,attached}:{site:SceneSite;northAngle?:number;roofFinish?:MetalRoofFinish;maquette?:boolean;showShadows?:boolean;selected?:boolean;siteId?:string;attached?:ContactSolid[]}){
- const customGable=r.pitch?.kind==='gable'&&(!!r.outline||!!r.pitch.spans);
- const hasParapet=maquette&&r.pitch?.kind==='gable'&&r.wallHeight>0;
+ const customGable=r.pitch?.kind==='hip'||r.pitch?.kind==='gable'&&(!!r.outline||!!r.pitch.spans);
+ const hasParapet=maquette&&r.pitch&&r.pitch.kind!=='single'&&r.wallHeight>0;
  const spec=useMemo(()=>{
   if(customGable){
    const {top,walls,uv,length,span}=gableCustomShell(r,r.pitch!,maquette?r.wallHeight:0);
@@ -54,7 +54,7 @@ export function PitchedMesh({site:r,northAngle=0,roofFinish='varied',maquette=fa
   }else{re=outline(rg);we=outline(wg);}
   // Explicit 3D ridge and interior gutter crease lines for all gable and multi-span roofs (independent of low slope angle).
   let ridgeGeo:BufferGeometry|null=null,gutterGeo:BufferGeometry|null=null;
-  if(maquette&&r.pitch?.kind==='gable'){
+  if(maquette&&r.pitch&&r.pitch.kind!=='single'){
    const planFootprint=hasParapet
     ?{width:r.width,depth:r.depth,outline:insetRoof(gableOuterLoop(r),.2).inner}
     :!customGable

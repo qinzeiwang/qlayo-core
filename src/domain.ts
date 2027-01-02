@@ -107,7 +107,9 @@ export type Rect = Point & { width: number; depth: number; yaw: number; outline?
 export type ArrayGrid = { basis: "roof"|"element"; columns: number; rows: number; rowGap: number };
 export type ObstacleArrayGroup = { grid?: ArrayGrid; id: string; name: string; count: number; axis: 'width'|'depth'; gap: number; index: number };
 export const DEFAULT_ANNEX_PARAPET_HEIGHT = .3;
-export type AnnexTop = {enabled:boolean;tilt:number;edge:number;parapetHeight?:number};
+export const DEFAULT_ANNEX_FRONT_HEIGHT = .3;
+export const annexFrontHeight=(top?:AnnexTop)=>top?.frontHeight??DEFAULT_ANNEX_FRONT_HEIGHT;
+export type AnnexTop = {enabled:boolean;frontHeight?:number;tilt:number;edge:number;parapetHeight?:number};
 export type Obstacle = Rect & { topLayout?:AnnexTop; kind?:"obstacle"|"keepout"; baseHeight?:number; arrayGroup?:ObstacleArrayGroup; id: string; name: string; height: number };
 export const roof = { width: 30, depth: 20 };
 export const obstacles: Obstacle[] = [
@@ -194,6 +196,7 @@ export const outsideRoof = (r: Rect, boundary:import("./polygon").Footprint = ro
 export type Issue = {
   kind: "boundary" | "array" | "obstacle" | "shadow";
   ids: string[];
+  overlapRoofId?:string;
   text: string;
 };
 // Sweep world bounds first. Only the original oriented test decides a conflict.
@@ -259,7 +262,10 @@ export type LayoutImageScope='fit'|'screen'|'site';
 export type LayoutImageOrientation='north'|'current';
 export type LayoutImageOptions={scope:LayoutImageScope;siteId?:string;includeBase:boolean;includeLabels:boolean;includeGrid:boolean;orientation?:LayoutImageOrientation};
 export type SceneSite = Rect & {shadingOnly?:boolean;layoutAreas?:{index:number;outline:Point[];selected:boolean}[];canopyZones?:{id:string;number:number;outline:Point[];selected:boolean}[];markerPitch?:import("./pitched-roof").RoofPitch;id:string;name:string;planNumber?:number;/** Installed kWp, shown in the roof's 2D tag. */capacity?:number;wallHeight:number;flatHeight?:number; carport?:import("./carport").CarportOptions; pitch?:import("./pitched-roof").RoofPitch};
+export type PlanCamera={x:number;z:number;k:number};
+export type PlanCameraBridge={onReady?:()=>void;current?:{read:()=>PlanCamera;move:(view:PlanCamera)=>void}};
 export type ViewProps = {
+  planCamera?:PlanCameraBridge;
   /** 2D view: clockwise rotation in degrees (0 = default / north-up). */
   viewRotation?:number;
   /** True while inline drawing/editing overlay is active (makes existing roofs & elements translucent). */
@@ -307,7 +313,7 @@ export type ViewProps = {
   issues: Issue[];
   mode: Mode;
   navigationMode?:'select'|'pan';
-  viewCommand?:{id:number;factor:number};
+  viewCommand?:{id:number;factor:number;target?:Point & {radius:number}};
   fitSignal?:number;
   /** 3D only: orbit at standing eye height, so the camera can look up under carports. */
   eyeLevel?:boolean;

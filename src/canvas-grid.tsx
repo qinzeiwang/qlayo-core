@@ -80,8 +80,8 @@ export function PlanGrid({center}:{center:{x:number;z:number}}){
  const material=useMemo(()=>makeGridMaterial({
   minorColor:canvasStyle.minorGrid,
   majorColor:canvasStyle.majorGrid,
-  minorOpacity:0.36,
-  majorOpacity:0.63,
+  minorOpacity:0.21,
+  majorOpacity:0.40,
   minorStep:2,
   majorStep:10,
  }),[]);

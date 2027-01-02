@@ -7,7 +7,7 @@ import type {RegionForm} from './region-form';
 
 type RoofShapeTarget='flat'|'gable'|'single';
 type Props={
- locked?:boolean;
+ selectedCount?:number;locked?:boolean;
  layoutAction?:{run:()=>void;disabled:boolean;busy?:boolean;stale?:boolean;runAll?:()=>void;allDisabled:boolean};
  roofs:RoofDesign[];active:RoofDesign;hasSelection:boolean;panel:string;creating:boolean;
  importing:boolean;running:boolean;canReshape:boolean;canUndoDelete:boolean;
@@ -71,12 +71,14 @@ export function RegionBar(p:Props){
 
  const full=importing||running||p.roofs.length>=50;
  const canSwitchType=!active.carport&&!active.shadingOnly&&!active.pitch?.spans&&!!p.onChangeType;
- const currentShape:RoofShapeTarget=active.pitch?.kind??'flat';
+ const currentShape:RoofShapeTarget|'hip'=active.pitch?.kind??'flat';
 
  return <header inert={p.locked} className="region-context-header">
   <button type="button" className="icon-button header-back" title={tx('收起面板')} aria-label={tx('收起面板')} onClick={p.onCollapse}><Icon name="chevron-left"/></button>
   {!p.hasSelection?(
-   <span className="region-title is-empty">{tx('未选中区域')}</span>
+   <span className="region-title is-empty">{p.panel==='layout'?tx('布置'):tx('区域')}</span>
+  ):p.selectedCount?(
+   <span className="region-title">{tx('已选 {0} 个区域',p.selectedCount)}</span>
   ):renaming?(
    <input data-1p-ignore="true" className="region-title-input" autoFocus aria-label={tx('区域名称')} value={draft}
     onChange={e=>setDraft(e.target.value)}
@@ -89,7 +91,7 @@ export function RegionBar(p:Props){
    </details>:<span className="region-title" title={active.name}>{active.name}</span>
   )}
 
-  {p.panel==='roof'&&p.hasSelection&&<>
+  {p.panel==='roof'&&p.hasSelection&&!p.selectedCount&&<>
    <details ref={menuRef} className="region-menu region-more" onKeyDown={handleMenuKeyDown}>
     <summary className="icon-button" title={tx('区域管理')} aria-label={tx('区域管理')}><Icon name="more"/></summary>
     <div className="region-menu-items">
@@ -122,9 +124,16 @@ export function RegionBar(p:Props){
    </details>
   </>}
 
-  {p.panel==='layout'&&<div className="context-layout-actions">
-   {p.layoutAction?.runAll&&<button type="button" className="icon-button" title={tx('布置全部屋面')} aria-label={tx('布置全部屋面')} disabled={p.layoutAction.allDisabled} onClick={p.layoutAction.runAll}><Icon name="layout-all"/></button>}
-   <button type="button" className="context-primary-action" aria-busy={p.layoutAction?.busy} disabled={!p.layoutAction||p.layoutAction.disabled} onClick={p.layoutAction?.run}>{p.layoutAction?.busy?tx('布置中…'):p.layoutAction?.stale?tx('更新布置'):tx('布置')}</button>
+  {p.panel==='layout'&&p.layoutAction&&(p.hasSelection||p.layoutAction.runAll)&&<div className="context-layout-actions">
+   {p.hasSelection&&<button type="button" className="context-primary-action" aria-busy={p.layoutAction.busy}
+    disabled={p.layoutAction.disabled} onClick={p.layoutAction.run} data-stale={p.layoutAction.stale&&!p.layoutAction.busy} title={p.layoutAction.stale?tx('待更新'):tx('布置当前屋面')}>
+    {p.layoutAction.busy?tx('布置中…'):p.layoutAction.runAll
+     ?p.layoutAction.stale?tx('更新当前'):tx('布置当前')
+     :p.layoutAction.stale?tx('更新布置'):tx('布置')}
+   </button>}
+   {p.layoutAction.runAll&&<button type="button" className="context-all-action"
+    title={tx('布置全部屋面')} aria-label={tx('布置全部屋面')} disabled={p.layoutAction.allDisabled}
+    onClick={p.layoutAction.runAll}>{tx('布置全部')}</button>}
   </div>}
   {p.panel==='roof'&&<>
    {!p.hasSelection&&p.canUndoDelete&&<details ref={menuRef} className="region-menu region-more" onKeyDown={handleMenuKeyDown}>

@@ -137,11 +137,11 @@ it('elevates the manual layout trigger outside more-settings and uses a distinct
  expect(panelHtml).not.toContain('manual-active-badge');
  expect(panelHtml).not.toContain('layout-more-badge');
 
- const statusHtml=renderToStaticMarkup(createElement(LayoutStatus,{
+ const statusHtml=renderToStaticMarkup(createElement(LayoutStatus,{onLocate:()=>{},busy:false,disabled:false,
   active:roof,arrays:[array],sunSettings:{latitude:31.2,longitude:121.5,date:'2026-12-21',time:'12:00',utcOffset:8},
   issues:[],needsOutline:false,layoutStale:false,count:12,capacity:7.2,
  }));
- expect(statusHtml).toContain('class="manual"');
+ expect(statusHtml).toContain('class="layout-signal is-manual"');
  expect(statusHtml).toContain('手动布置 · 未校核');
  expect(statusHtml).toContain('data-icon="chevron"');
 });

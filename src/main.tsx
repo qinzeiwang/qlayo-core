@@ -4,7 +4,7 @@ import {useDialog} from './use-dialog';
 import {manualRoofArray} from './manual-layout';
 import {shadowNotice,LocationMismatchNotice} from './shadow-notice';
 import {locationFromAddress,locationResolved,ignoresShadows} from './location-presets';
-import {applyGlobalLayoutSwitches,initialLayoutDefaults,legacyGlobalSwitches,type ProjectLayoutDefaults} from './project-layout-defaults';
+import {applyGlobalLayoutSwitches,initialLayoutDefaults,legacyGlobalSwitches,newAnnexTop,type ProjectLayoutDefaults} from './project-layout-defaults';
 import type {WorkspaceSaveTarget} from './workspace-file';
 import {directionMarkerColors,type DirectionMarkerStyle} from './direction-marker-style';
 import {TopBar} from './top-bar';
@@ -39,11 +39,11 @@ import {geographicYaw} from './roof-project';
 import {CanvasCompass,createNorthStore} from './north-compass';
 import type {MeasureTool} from './measure';
 import {layoutMarker} from './layout-direction';
-import {layoutDirection,normalizeAzimuth,resolvedRoofEdge} from './auto-layout';
+import {DEFAULT_WORKBENCH_ALIGNMENT,layoutDirection,normalizeAzimuth,resolvedRoofEdge} from './auto-layout';
 import {isTextEditing,useProjectHistory} from './use-project-history';
 
 import {ProjectStart} from './project-start';
-import {reportReadiness} from './report-readiness';
+import {pendingRoofs} from './report-readiness';
 import {LayoutReport} from './layout-report';
 import {layoutSignatureFor,roofLayoutEdges} from './layout-state';
 import {applyRegionForm,initialRegionForm,type RegionForm} from './region-form';
@@ -60,7 +60,7 @@ import {turnPitch} from './roof-direction';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  corners,
+  corners, footprint, type Issue, type ViewProps,
   defaultModule, validModule, DEFAULT_FRONT_HEIGHT, annexParapetHeight, DEFAULT_ANNEX_PARAPET_HEIGHT,
   overlaps,
   type Point,
@@ -139,6 +139,7 @@ function App() {
 
   const planFrame=useRef<{x:number;z:number;span:number;angle:number}|null>(null);
   const [rotationId,setRotationId]=useState<string|null>(null);
+  const [manualDraft,setManualDraft]=useState<RoofDesign['arrays']>();
   const [manualRoofId,setManualRoofId]=useState<string>();
   const [manualConfirm,setManualConfirm]=useState<{names:string[];run:()=>void}>();
   const manualRoof=roofs.find(r=>r.id===manualRoofId);
@@ -149,7 +150,8 @@ function App() {
   const [showGrid,setShowGrid]=useState(true);
   const [displayOpen,setDisplayOpen]=useState(false),[sunOpen,setSunOpen]=useState(false);
   const [navigationMode,setNavigationMode]=useState<'select'|'pan'>('select');
-  const [viewCommand,setViewCommand]=useState<{id:number;factor:number}>({id:0,factor:1});
+  const planCamera=useMemo<import('./domain').PlanCameraBridge>(()=>({}),[]);
+  const [viewCommand,setViewCommand]=useState<NonNullable<ViewProps['viewCommand']>>({id:0,factor:1});
   const [directionMarkerStyle,setDirectionMarkerStyle]=useState<DirectionMarkerStyle>(()=>{try{const v=localStorage.getItem('pv.directionMarkerStyle');return v==='light'||v==='hidden'?v:'dark';}catch{return 'dark';}});
   const changeDirectionMarkerStyle=(value:DirectionMarkerStyle)=>{setDirectionMarkerStyle(value);try{localStorage.setItem('pv.directionMarkerStyle',value);}catch{/* Browser storage may be unavailable. */}};
   const [planFill,setPlanFill]=useState<import('./render-options').PlanFill>(()=>{try{return localStorage.getItem('pv.planFill')==='opaque'?'opaque':'translucent';}catch{return 'translucent';}});
@@ -188,8 +190,8 @@ function App() {
   const [drawingTool,setDrawingTool]=useState<'roof'|'carport'|'obstacle'|'keepout'>('roof');
   const [drawingIntent,setDrawingIntent]=useState<'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'>('create');
   const [highlightedSpan,setHighlightedSpan]=useState<number|null>(null);
-  const [calibration,setCalibration]=useState<{mode:'import'|'rescale';base:BaseImage}|null>(null);
-  const cancelCalibration=useCallback(()=>setCalibration(null),[]);
+  const [calibration,setCalibration]=useState<{mode:'import'|'rescale';base:BaseImage}|{mode:'source';base:BaseImage;resolve:(v?:BaseImage)=>void}|null>(null);
+  const cancelCalibration=useCallback(()=>{if(calibration?.mode==='source')calibration.resolve();setCalibration(null);},[calibration]);
   const [imageOpen,setImageOpen] = useState(false);
   const areaDrawing=imageOpen&&!!baseImage&&((drawingIntent==='create'&&(drawingTool==='roof'||drawingTool==='carport'))||drawingIntent==='reshape');
   const horizonDrawing=imageOpen&&!!baseImage&&drawingIntent==='horizon';
@@ -236,6 +238,8 @@ function App() {
   const shadowWindow=useMemo(()=>projectShadowWindow(sunSettings),[latitude,longitude,utcOffset,timeZone,shadowCheck]);
   const shadowsIgnored=ignoresShadows(sunSettings),shadowWindowKey=JSON.stringify(shadowWindow);
   const designRays=useMemo(()=>shadowsIgnored?[]:layoutShadowRays({shadowLatitude:latitude,shadowWindow}),[latitude,shadowWindow,shadowsIgnored]);
+  const [underlayHidden,setUnderlayHidden]=useState(false);
+  useEffect(()=>setUnderlayHidden(false),[historyEpoch,overlayOpen]);
   const [showPlanShade,setShowPlanShade]=useState(false);
   useEffect(()=>{
    const needsSync=(r:RoofDesign)=>r.layoutOptions.shadowLatitude!==latitude||!!r.layoutOptions.shadowIgnored!==shadowsIgnored||JSON.stringify(r.layoutOptions.shadowWindow)!==shadowWindowKey;
@@ -307,7 +311,7 @@ function App() {
       const result=results.get(active.id)!;
       const installed=totals([{...active,arrays:result.arrays}]).capacity.toFixed(1);
       setFileMessage(result.capped?tx('已达项目组件上限（{0} 块），部分区域未排满',MAX_PROJECT_PANELS)
-        :tx('布置完成 · {0} 块 · {1} kWp',result.count,installed));
+        :'');
       setRoofs(rs=>rs.map(r=>r.id===active.id?{
         ...r,roof:updatedActive.roof,carport:updatedActive.carport,layoutSignature:layoutSignatureFor(updatedActive,edges,shadowSources),previous:r.arrays,arrays:result.arrays,manualLayout:undefined,
       }:r));
@@ -495,7 +499,7 @@ function App() {
         const nextDepth=patch.depth!==undefined?Math.max(0.2,patch.depth):o.depth;
         const sizeChanged=Math.abs(nextWidth-o.width)>1e-6||Math.abs(nextDepth-o.depth)>1e-6;
         const nextTop=o.topLayout&&patch.topLayout?patch.topLayout:o.topLayout;
-        const topChanged=o.topLayout&&nextTop&&(o.topLayout.enabled!==nextTop.enabled||o.topLayout.tilt!==nextTop.tilt||o.topLayout.edge!==nextTop.edge||annexParapetHeight(o.topLayout)!==annexParapetHeight(nextTop));
+        const topChanged=o.topLayout&&nextTop&&(o.topLayout.enabled!==nextTop.enabled||o.topLayout.frontHeight!==nextTop.frontHeight||o.topLayout.tilt!==nextTop.tilt||o.topLayout.edge!==nextTop.edge||annexParapetHeight(o.topLayout)!==annexParapetHeight(nextTop));
         if(sizeChanged||nextHeight!==o.height||topChanged)affectsLayout=true;
         return {...o,name:nextName,height:nextHeight,width:nextWidth,depth:nextDepth,...(nextTop?{topLayout:nextTop}:{})};
       });
@@ -595,7 +599,7 @@ function App() {
     const kind=requested==='building'?'obstacle':requested;
     const prefix=requested==='building'?tx('附属建筑'):kind==='keepout'?tx('禁布区'):tx('障碍物');
     let n=1;while(obstacles.some(object=>object.name===`${prefix} ${n}`))n++;
-    setObjectDraft({id:newId(),kind,name:`${prefix} ${n}`,x:0,z:0,width:2,depth:2,yaw:0,height:kind==='keepout'?0:requested==='building'?annexHeight:obstacleHeight,...(requested==='building'?{topLayout:{enabled:false,tilt:10,edge:.5,parapetHeight:DEFAULT_ANNEX_PARAPET_HEIGHT}}:{})});
+    setObjectDraft({id:newId(),kind,name:`${prefix} ${n}`,x:0,z:0,width:2,depth:2,yaw:0,height:kind==='keepout'?0:requested==='building'?annexHeight:obstacleHeight,...(requested==='building'?{topLayout:newAnnexTop(defaults)}:{})});
     setDrawingDraft(null);setCreatingBuilding(requested==='building');setDrawingIntent(kind);setDrawingTool(kind);setDrawingForm(undefined);
     setPanel('roof');setCollapsed(false);setMode('top');setNavigationMode('select');setSelected(null);setSelectedObstacle(null);setPickedObjects([]);setCanvasMenu(null);setDisplayOpen(false);setSunOpen(false);setOverlayOpen(false);setMeasureTool(null);
     if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current??=blankDrawingInitialView(blank);}
@@ -874,6 +878,9 @@ function App() {
     finally{setImporting(false);}
   };
   function confirmCalibration(base:BaseImage){
+    if(calibration?.mode==='source'){
+      calibration.resolve(base);setCalibration(null);return;
+    }
     if(calibration?.mode==='rescale'){
       const next=recalibrateDrawing(projectDocument,base);
       loadDocument(next);
@@ -889,6 +896,19 @@ function App() {
     setImageOpen(false);setSettingsTab(null);setCalibration(null);setFileMessage('');setEntry('workspace');
   }
   const runLayout=()=>withManualConfirmation([active],performLayout);
+  const locateConflict=(issue:Issue)=>{
+    const other=overlappingRoofs.find(r=>r.id===issue.overlapRoofId);
+    const id=other?undefined:issue.ids[0];
+    const array=arrays.find(a=>a.id===id);
+    const object=obstacles.find(o=>o.id===id);
+    const rect=array?footprint(array):object;
+    const frame=rect?{...rect,...toWorld(rect,active)}:projectBounds(other?[active,other]:[active]);
+    const target={x:frame.x,z:frame.z,radius:Math.hypot(frame.width,frame.depth)/2};
+    setPicked(other?[other.id]:[]);
+    setMode('top');setMeasureTool(null);setNavigationMode('select');
+    setSelected(array?.id??null);setSelectedObstacle(object?.id??null);setPickedObjects([]);
+    setViewCommand(prev=>({id:prev.id+1,factor:1,target}));
+  };
   const performAll=()=>startLayout(async run=>{
     if(!checkLocation())return;
     try{
@@ -920,7 +940,7 @@ function App() {
     while(hasSelection&&roofs.some(r=>r.name===`${prefix} ${n}`))n++;
     const name=`${prefix} ${n}`;
     const r=newRegionDefaults(initialRegionForm(carport?carportFromPrevious(active,name):roofFromPrevious(active,name),form));
-    if(baseImage||carport||canopy){
+    if(baseImage||carport||canopy||form==='hip'){
       if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}
       setDrawingDraft(r);
       setPanel('roof');setCollapsed(false);setMode('top');setNavigationMode('select');setCanvasMenu(null);setDisplayOpen(false);setSunOpen(false);setOverlayOpen(false);setMeasureTool(null);
@@ -957,15 +977,15 @@ function App() {
   };
   const worldZones=useMemo(()=>showPlanShade&&mode==='top'&&hasSelection&&!inlineDrawing
     ?planShadeZones(roofs,designRays):[],[showPlanShade,mode,hasSelection,inlineDrawing,roofs,designRays]);
-  const manualShadowPolygons=useMemo(()=>manualRoof&&designRays.length
-    ?planShadeZones(roofs,designRays).filter(z=>z.id.startsWith(manualRoof.id+'/')).map(z=>z.points)
-    :[],[manualRoof,roofs,designRays]);
+  const displayedArrays=useMemo(()=>manualRoof&&manualDraft&&manualDraft!==manualRoof.arrays
+    ?worldArrays.filter(a=>!a.id.startsWith(manualRoof.id+'/')).concat(manualDraft.map(a=>worldArray(a,manualRoof)))
+    :worldArrays,[worldArrays,manualRoof,manualDraft]);
   const winterCheck=useMemo(()=>showWinterCheck&&mode==='3d'&&hasSelection?winterCheckLines(roofs,designRays,true):undefined,[showWinterCheck,mode,hasSelection,roofs,designRays]);
   // The Core canvas draws actual shaded areas separately. Red is reserved for geometry conflicts.
   const issuesOnCanvas=useMemo(()=>worldIssues(roofs,coreEdition?[]:designRays,true,checks),[roofs,designRays,checks]);
   const View = Three;
   const shadow=shadowNotice(sunSettings,hasSelection?roofs:[],edges,true);
-  const pending=useMemo(()=>reportReadiness(roofs,{edge:globalEdge,ridge:globalRidgeEdge},true),[roofs,globalEdge,globalRidgeEdge]);
+  const pending=useMemo(()=>pendingRoofs(roofs,{edge:globalEdge,ridge:globalRidgeEdge},true),[roofs,globalEdge,globalRidgeEdge]);
   const openHorizonCalibration=()=>{
     if(horizonDrawing){setImageOpen(false);return;}
     if(!baseImage){const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);}
@@ -1015,10 +1035,17 @@ function App() {
         onConfirm={()=>{setManualConfirm(undefined);manualConfirm.run();}}/>}
     {calibrationView}
     <main inert={!!calibration}>
-      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending:[]} onClose={()=>setLayoutReportOpen(false)}/>}
+      {layoutReportOpen&&<LayoutReport name={projectName} roofs={hasSelection?roofs:[]} pending={hasSelection?pending.map(r=>r.name):[]}
+        nextStep={(!hasSelection||!pending.length&&!total.count)?<div className="workspace-empty">
+          <span role="status">{hasSelection?tx('仅有遮挡建筑'):tx('暂无区域')}</span>
+          {!viewOnly&&<button type="button" className="context-primary-action" disabled={running||importing||roofs.length>=50} onClick={()=>{setLayoutReportOpen(false);setPanel('roof');setCollapsed(false);setCreating(true)}}>{tx('新增区域')}</button>}
+        </div>:!total.count?<p>{tx('未布置组件')}</p>:null}
+        review={viewOnly||inlineDrawing||running?undefined:{regions:pending,open:id=>{setLayoutReportOpen(false);chooseRoof(id);setPanel('layout');setCollapsed(false);}}} onClose={()=>setLayoutReportOpen(false)}/>}
       {openAddon?.early&&openAddon.panel?.(addonContext)}
 
-      {settingsTab&&(()=>{const legacy=legacyGlobalSwitches(roofs);return <GlobalSettingsDialog initialTab={settingsTab} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} legacyAlign={legacy.alignEnds} legacySingles={legacy.excludeDetachedSingles} onDefaults={updateLayoutDefaults} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>;})()}
+      {settingsTab&&(()=>{const legacy=legacyGlobalSwitches(roofs);return <GlobalSettingsDialog initialTab={settingsTab}
+        alignment={hasSelection&&!active.shadingOnly&&!active.carport&&(active.pitch?.kind==='hip'||active.pitch?.kind==='gable'||!active.pitch&&moduleSpec.kind!=='lightweight')
+          ?{roof:active.name,value:layoutOptions.alignment??DEFAULT_WORKBENCH_ALIGNMENT,change:alignment=>setLayoutOptions(prev=>({...prev,alignment}))}:undefined} moduleItems={moduleCatalog} usedModuleIds={new Set(roofs.map(r=>r.moduleId).filter((id):id is string=>!!id))} onModuleChange={updateModuleCatalog} edge={globalEdge} ridge={globalRidgeEdge} onRidge={setGlobalRidgeEdge} onEdge={setGlobalEdge} defaults={defaults} legacyAlign={legacy.alignEnds} legacySingles={legacy.excludeDetachedSingles} onDefaults={updateLayoutDefaults} sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} file={projectFile} planFill={planFill} onPlanFill={changePlanFill} roofDimensions={roofDimensions} onRoofDimensions={changeRoofDimensions} base={baseImage} busy={importing||running} onName={setProjectName} onAddress={changeAddress} onScale={()=>{if(baseImage&&!baseImage.blank){setSettingsTab(null);setCalibration({mode:'rescale',base:baseImage});}}} onClose={()=>setSettingsTab(null)}/>;})()}
 
 
 
@@ -1033,6 +1060,7 @@ function App() {
           fileInput={fileInput} fileName={projectFile.name} onDeliver={coreEdition?undefined:()=>{setOverlayOpen(false);setPanel('report');setCollapsed(false);}} onSave={()=>void save()}
           overlayOpen={overlayOpen} onToggleOverlay={()=>{
             if(overlayOpen){setOverlayOpen(false);return;}
+            setPanel('roof');setCollapsed(false);setRotationId(null);setNavigationMode('select');
             setOverlayOpen(true);setDisplayOpen(false);setSunOpen(false);setMode('top');setStress(false);setMeasureTool(null);setCanvasMenu(null);setPatternAt(null);
             setSelectedOverlay(id=>id??imageOverlays[0]?.id??null);
           }}
@@ -1055,10 +1083,10 @@ function App() {
             else setCollapsed(true);
           }
         }}>
-          {manualRoof&&<ManualLayoutEditor roof={manualRoof} base={baseImage} viewRotation={viewRotation}
+          {manualRoof&&<ManualLayoutEditor roof={manualRoof} camera={planCamera} viewRotation={animatedRotation}
             roofYaw={geographicYaw(manualRoof)} limit={MAX_PROJECT_PANELS-totals(roofs.filter(r=>r.id!==manualRoof.id)).count}
-            viewport={viewportEl} shadowPolygons={manualShadowPolygons}
-            onClose={()=>setManualRoofId(undefined)} onDone={next=>{
+            viewport={viewportEl} hasShade={!!designRays.length} showShade={showPlanShade} setShowShade={setShowPlanShade} onDraft={setManualDraft}
+            onClose={()=>{setManualDraft(undefined);setManualRoofId(undefined);}} onDone={next=>{
               const result=totals([{...manualRoof,arrays:next}]);
               const hasManual=next.some(manualRoofArray);
               setRoofs(rs=>rs.map(r=>r.id!==manualRoof.id?r:{
@@ -1067,14 +1095,19 @@ function App() {
                 layoutMessage:'',
               }));
               setFileMessage(tx('手动布置已完成 · {0} 块 · {1} kWp',result.count,result.capacity.toFixed(1)));
-              setSelected(null);setManualRoofId(undefined);
+              setSelected(null);setManualDraft(undefined);setManualRoofId(undefined);
             }}/>}
           {!manualRoof&&overlayOpen&&<ImageOverlayPanel
            mainBase={baseImage&&!baseImage.blank&&baseImage.metersPerPixel?baseImage:undefined}
            onMainBaseChange={patch=>setBaseImage(base=>base&&({...base,...patch}))}
            onCrop={()=>{setOverlayOpen(false);setDrawingIntent('crop');setDrawingTool('roof');setDrawingForm(undefined);setImageOpen(true);}}
            onResetCrop={baseImage?.crop?()=>setBaseImage({...baseImage,crop:undefined}):undefined}
-           items={imageOverlays} selected={selectedOverlay} center={hasSelection?{x:active.x,z:active.z}:{x:0,z:0}} initialWidth={hasSelection?active.roof.width:baseImage?.metersPerPixel?baseImage.width*baseImage.metersPerPixel*.35:30} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
+           items={imageOverlays} selected={selectedOverlay} calibrate={base=>new Promise(resolve=>setCalibration({mode:'source',base,resolve}))}
+           attach={base=>{
+             setBaseImage(base);setUnderlayHidden(false);setMode('top');
+             drawingView.current=undefined;setRestoredDrawingView(undefined);
+             if(!hasSelection)setReset(n=>n+1);
+           }} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
           <div className="sidebar-panel-stack" hidden={overlayOpen||!!manualRoof}>
 
 
@@ -1100,7 +1133,7 @@ function App() {
               <div className="deliver-hero" aria-label={tx('装机量')}><strong>{total.capacity.toFixed(1)}</strong><span>kWp</span></div>
               <div className="deliver-sub">{hasSelection?roofs.length:0} {tx('个区域')} · {tx('{0} 块',total.count)}</div>
             </div>
-            {hasSelection&&(pending.length?<div className="report-readiness pending"><Icon name="info"/><span title={pending.join('、')}>{tx('{0} 个区域待更新，请先更新布置',pending.length)}</span></div>:<div className="report-readiness ready"><Icon name="check"/><span>{tx('布置已准备')}</span></div>)}
+            {hasSelection&&(pending.length?<div className="report-readiness pending"><Icon name="info"/><span title={pending.map(r=>r.name).join('、')}>{tx('{0} 个区域待更新，请先更新布置',pending.length)}</span></div>:<div className="report-readiness ready"><Icon name="check"/><span>{tx('布置已准备')}</span></div>)}
             <button type="button" className="primary-action report-primary" disabled={stress||running||!hasSelection} onClick={()=>setLayoutReportOpen(true)}>{tx('预览报告')}</button>
           </section>}
 
@@ -1152,7 +1185,7 @@ function App() {
           </div>
           </>}
           <AutoPanel roofId={active.id} roof={active.roof} edge={activeEdges.edge} ridgeEdge={activeEdges.ridgeEdge}
-            onManualLayout={!active.carport&&!active.shadingOnly&&hasSelection&&activeSelected&&!needsOutline?()=>{setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);setCanvasMenu(null);setMeasureTool(null);setCollapsed(false);setManualRoofId(active.id);}:undefined}
+            onManualLayout={!active.carport&&!active.shadingOnly&&hasSelection&&activeSelected&&!needsOutline?()=>{setOverlayOpen(false);setDisplayOpen(false);setSunOpen(false);setCanvasMenu(null);setMeasureTool(null);setCollapsed(false);setMode('top');setManualRoofId(active.id);}:undefined}
             revealExtra={activeCanopyId??(activeLimitIndex===undefined?undefined:`limit-${activeLimitIndex}`)}
             limitSettings={<div className="layout-limit-controls">
               <button type="button" className="layout-limit-action" data-drawing-anchor="layout-limit" disabled={limits.length>=50} onClick={()=>openLimitedArea(active)}>
@@ -1176,7 +1209,7 @@ function App() {
 
           {!inlineDrawing&&!collapsed&&panel==='roof'&&fileMessage&&<p role="status" className="file-message panel-toast">{fileMessage}</p>}
           <div className="design-result sidebar-footer" hidden={collapsed||!hasSelection||!activeSelected||panel!=='layout'||!!active.shadingOnly}>{fileMessage && <p role="status" className="file-message">{fileMessage}</p>}
-            <LayoutStatus active={active} arrays={arrays} sunSettings={sunSettings} issues={issues} needsOutline={needsOutline} layoutStale={layoutStale} count={count} capacity={capacity} shadow={active.manualLayout?undefined:shadow}/>
+            <LayoutStatus key={historyEpoch+":"+active.id} onLocate={locateConflict} busy={layoutBusy} disabled={stress||running||needsOutline||!hasSelection||!activeSelected||!!active.shadingOnly} active={active} arrays={arrays} sunSettings={sunSettings} issues={issues} needsOutline={needsOutline} layoutStale={layoutStale} count={count} capacity={capacity} shadow={active.manualLayout?undefined:shadow}/>
             {(startsWithText(layoutMessage,'请检查光伏棚参数：{0}')||startsWithText(layoutMessage,'请检查参数：{0}。组件长宽 0.2–5m，功率 1–2000Wp，平屋面连排 1–{1}，坡屋面 1–6、列数 1–100，间距不得为负。')) && <p className="layout-message validation-error" role="status">{layoutMessage}</p>}
 
           </div>
@@ -1186,7 +1219,9 @@ function App() {
           {inlineDrawing&&drawingEditor}
           {!manualRoof&&collapsed&&!overlayOpen&&<button className="sidebar-expand-trigger" onClick={()=>setCollapsed(false)} aria-label={tx('展开面板')}><Icon name="chevron-right"/><span>{hasSelection&&activeSelected?active.name:hasSelection?tx('未选中区域'):projectName}</span></button>}
 
-          {!manualRoof&&<><ViewportTools showPlanShade={showPlanShade} onTogglePlanShade={()=>setShowPlanShade(v=>!v)}
+          {!manualRoof&&<><ViewportTools underlayHidden={underlayHidden}
+            onToggleUnderlay={!overlayOpen&&!inlineDrawing&&(baseImage&&!baseImage.blank||imageOverlays.length)?()=>setUnderlayHidden(v=>!v):undefined}
+            showPlanShade={showPlanShade} onTogglePlanShade={()=>setShowPlanShade(v=>!v)}
             drawing={inlineDrawing} viewOnly={viewOnly} mode={mode} eyeLevel={eyeLevel} onToggleEyeLevel={coreEdition?undefined:()=>setEyeLevel(v=>!v)} navigationMode={navigationMode} running={running} displayOpen={displayOpen} sunOpen={sunOpen}
             viewRotation={viewRotation} horizonActive={horizonDrawing} onViewRotation={setViewRotation} onToggleHorizon={openHorizonCalibration} onResetRotation={()=>setViewRotation(0)}
             onDownload={downloadLayoutImage} downloadDisabled={stress||!hasSelection}
@@ -1226,8 +1261,8 @@ function App() {
               drawingMode={inlineDrawing&&!horizonDrawing}
               editingSiteId={(areaDrawing&&drawingIntent==='reshape')||cuttingSpans?active.id:undefined}
               highlightedSpanIndex={highlightedSpan}
-              imageOverlays={imageOverlays} editingOverlay={overlayOpen} selectedOverlayId={selectedOverlay}
-              baseImage={baseImage?.metersPerPixel?{...baseImage,frame:baseImage.frame??{x:0,y:0,width:baseImage.width,height:baseImage.height}}:baseImage}
+              imageOverlays={underlayHidden?[]:imageOverlays} editingOverlay={overlayOpen} selectedOverlayId={selectedOverlay}
+              baseImage={baseImage?.metersPerPixel?{...baseImage,...(underlayHidden?{visible:false}:{}),frame:baseImage.frame??{x:0,y:0,width:baseImage.width,height:baseImage.height}}:baseImage}
               onCaptureReady={setSceneCapture}
               onScale={value=>{metersPerPixel.current=value;}} onNorth={northStore.set} measureTool={measureTool} measureClear={measureClear} onMeasureCount={setMeasureCount} showGrid={showGrid} showSiteLabels={!inlineDrawing}
               sites={sceneSites}
@@ -1242,17 +1277,17 @@ function App() {
               winterCheck={winterCheck}
               showShadows={showShadows}
               obstacles={worldObjects}
-              arrays={worldArrays}
+              arrays={displayedArrays}
               selectedObjectId={!inlineDrawing&&hasSelection&&activeSelected&&selectedObstacleId?`${active.id}/${selectedObstacleId}`:null}
-              selectedSiteId={!inlineDrawing&&hasSelection&&activeSelected?active.id:undefined}
-              pickedSiteIds={inlineDrawing?[]:selection.slice(1)}
+              selectedSiteId={!overlayOpen&&!inlineDrawing&&hasSelection&&activeSelected?active.id:undefined}
+              pickedSiteIds={inlineDrawing||overlayOpen?[]:selection.slice(1)}
               pickedObjectIds={!inlineDrawing&&hasSelection&&activeSelected?previewWorldIds??objectSelection.slice(1).map(id=>`${active.id}/${id}`):[]}
               onBoxSelect={{update:setSelectBox,finish:boxSelect}}
               selectedId={!inlineDrawing&&selectedId?`${active.id}/${selectedId}`:null}
               issues={issuesOnCanvas}
               mode={mode}
               navigationMode={navigationMode}
-              viewCommand={viewCommand}
+              viewCommand={viewCommand} planCamera={planCamera}
               fitSignal={fitSignal}
               eyeLevel={eyeLevel}
               reset={reset}
