@@ -85,7 +85,6 @@ import {recalibrateDrawing} from './drawing-calibration';
 import {blankDrawing,blankDrawingInitialView,type BaseImage} from './base-image';
 import { desktopProjectFiles, parseWorkspace, downloadWorkspace, type ProjectFileLocation, type WorkspaceFile } from './workspace-file';
 import { carportFromPrevious, roofFromPrevious, type RoofDesign, roofRect, toLocal, toWorld, worldArray, worldObstacle, projectBounds, totals } from './roof-project';
-import { loadDrawing } from './drawing-import';
 import { Icon } from "./workbench-ui";
 import {layoutShadowRays,projectShadowWindow} from './shadow-check';
 
@@ -132,7 +131,7 @@ function App() {
   const engine = "three";
   const [historyEpoch,setHistoryEpoch]=useState(0);
   const {roofs,setRoofs,active,setActiveId,roof,moduleSpec,layoutOptions,setLayoutOptions,wallHeight,obstacles,setObstacles,arrays,setArrays,layoutSignature,layoutMessage,setLayoutMessage,
-    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,clearForNewBase,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
+    projectDocument,loadDocument,projectName,setProjectName,projectAddress,setProjectAddress,hasSelection,setHasSelection,globalEdge,setGlobalEdge,globalRidgeEdge,setGlobalRidgeEdge,sunSettings,setSunSettings,moduleCatalog,setModuleCatalog,baseImage,setBaseImage,imageOverlays,setImageOverlays,setExtra,solarHour,backgroundColor,setBackgroundColor,groundColor,setGroundColor,viewRotation,setViewRotation,annexHeight,setAnnexHeight}=useProjectDocument(()=>readModuleLibrary().items);
   const animatedRotation=useAnimatedAngle(viewRotation,historyEpoch);
   const inspector=useRef<HTMLDivElement>(null);
   const [viewportEl,setViewportEl]=useState<HTMLDivElement|null>(null);
@@ -190,7 +189,7 @@ function App() {
   const [drawingTool,setDrawingTool]=useState<'roof'|'carport'|'obstacle'|'keepout'>('roof');
   const [drawingIntent,setDrawingIntent]=useState<'crop'|'create'|'reshape'|'reshape-object'|'obstacle'|'keepout'|'horizon'|'cut-spans'>('create');
   const [highlightedSpan,setHighlightedSpan]=useState<number|null>(null);
-  const [calibration,setCalibration]=useState<{mode:'import'|'rescale';base:BaseImage}|{mode:'source';base:BaseImage;resolve:(v?:BaseImage)=>void}|null>(null);
+  const [calibration,setCalibration]=useState<{mode:'rescale';base:BaseImage}|{mode:'source';base:BaseImage;resolve:(v?:BaseImage)=>void}|null>(null);
   const cancelCalibration=useCallback(()=>{if(calibration?.mode==='source')calibration.resolve();setCalibration(null);},[calibration]);
   const [imageOpen,setImageOpen] = useState(false);
   const areaDrawing=imageOpen&&!!baseImage&&((drawingIntent==='create'&&(drawingTool==='roof'||drawingTool==='carport'))||drawingIntent==='reshape');
@@ -868,15 +867,6 @@ function App() {
   useEffect(()=>{if(viewOnly&&panel!=='report')setPanel('report');},[viewOnly,panel]);
   const deleteRecent=async(id:string)=>{await removeRecent(id).catch(e=>setFileMessage(tx('删除失败：')+(e as Error).message));setRecent(await listRecent().catch(()=>[]));};
   /** Keep the imported drawing separate from the project until calibration is confirmed. */
-  const loadImage=async(file?:File)=>{
-    if(!file||importing)return;
-    setImporting(true);setFileMessage(tx('正在读取底图…'));
-    try{
-      const base=await loadDrawing(file);
-      setCalibration({mode:'import',base});setFileMessage('');
-    }catch(e){setFileMessage((e as Error).message);}
-    finally{setImporting(false);}
-  };
   function confirmCalibration(base:BaseImage){
     if(calibration?.mode==='source'){
       calibration.resolve(base);setCalibration(null);return;
@@ -885,13 +875,6 @@ function App() {
       const next=recalibrateDrawing(projectDocument,base);
       loadDocument(next);
       setRestoredDrawingView(drawingView.current?{...drawingView.current}:undefined);
-    }else{
-      saveTarget.current={};setProjectFile({});projectId.current=undefined;setHistoryEpoch(n=>n+1);
-      setBaseImage(base);clearForNewBase();setViewRotation(0);setAddonOpen(null);setImageOverlays([]);setOverlayOpen(false);setSelectedOverlay(null);setDeletedRoof(undefined);
-      drawingView.current=undefined;setRestoredDrawingView(undefined);setGlobalEdge(.5);setGlobalRidgeEdge(.5);
-      const first={...newRegionDefaults(roofFromPrevious(active,tx('屋面 1'))),northAngle:base.northAngle};
-      setRoofs([first]);setActiveId(first.id);setSelected(null);setSelectedObstacle(null);setPicked([]);setPickedObjects([]);
-      setHasSelection(false);setActiveSelected(false);setPanel('roof');setCollapsed(false);setMode('top');setReset(n=>n+1);
     }
     setImageOpen(false);setSettingsTab(null);setCalibration(null);setFileMessage('');setEntry('workspace');
   }
@@ -916,11 +899,12 @@ function App() {
       if(layoutRoofs.some((r,i)=>layoutRoofs.slice(i+1).some(s=>overlaps(roofRect(r),roofRect(s)))))throw new Error(tx('屋面之间存在重叠，请先调整轮廓'));
       const results=await run({roofs:layoutRoofs,edges});
       if(!results)return;
+      const installed=layoutRoofs.map(r=>({...r,arrays:results.get(r.id)?.arrays??r.arrays}));
       const next=roofs.map(r=>{
         const result=results.get(r.id);
         if(!result)return r;
         const updated=fitCarportForLayout(r);
-        return {...updated,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(updated,edges,shadowSources),layoutMessage:''};
+        return {...updated,previous:r.arrays,arrays:result.arrays,manualLayout:undefined,layoutSignature:layoutSignatureFor(updated,edges,installed),layoutMessage:''};
       });
       const total=totals(next);
       setRoofs(next);setSelected(null);
@@ -1029,7 +1013,7 @@ function App() {
   };
   const drawingEditor=imageOpen && baseImage && <ImageEditor allowRoofDimensions={roofDimensions} key={drawingIntent==='cut-spans'?`cut-${active.id}`:undefined} viewRotation={animatedRotation} onViewRotation={setViewRotation} hasExistingRegions={hasSelection} embedded={inlineDrawing} toolbarAnchor={canopyDrawing?'roof-canopy':layoutAreaOpen?'layout-limit':objectDrawing?'elements':'roof'} layoutArea={canopyEditor??limitedAreaEditor} draftObject={objectDrawing?objectDraft??undefined:undefined} onDraftObject={setObjectDraft} onObjectCommit={commitDrawingObject} panMode={navigationMode==='pan'} fitSignal={drawingFitSignal} onViewChange={inlineDrawing?v=>setRestoredDrawingView({...v}):undefined} draftRegion={areaDrawing?drawingDraft??undefined:undefined} onDraftRegion={setDrawingDraft} building={creatingBuilding} imageOverlays={imageOverlays} obstacleHeight={obstacleHeight} onObstacleHeight={setObstacleHeight} onUndo={history.undo} onRedo={history.redo} canUndo={history.canUndo} canRedo={history.canRedo} intent={drawingIntent} initialForm={drawingForm} initialTool={drawingTool} initialView={drawingIntent==='crop'?undefined:drawingView.current??(inlineDrawing&&baseImage?.blank&&drawingIntent!=='reshape'&&drawingIntent!=='reshape-object'&&drawingIntent!=='horizon'&&drawingIntent!=='cut-spans'?blankDrawingInitialView(baseImage):undefined)} onViewClose={v=>{if(drawingIntent==='crop')return;drawingView.current=v;setRestoredDrawingView({...v});}} base={baseImage} roofs={roofs} activeId={active.id} activeObjectId={selectedObstacleId} onBase={setBaseImage} onRoofs={next=>setRoofs(next.map(bindModule))} onActive={chooseRoof} onClose={()=>{setLayoutAreaOpen(false);setCanopyDrawing(undefined);setLimitDrawingIndex(undefined);setObjectDraft(null);setDrawingDraft(null);setImageOpen(false);setMode('top');if(drawingIntent==='crop'){setOverlayOpen(true);return;}if(drawingIntent==='horizon'||drawingIntent==='cut-spans')return;setPanel(layoutAreaOpen?'layout':'roof');}}/>;
   const calibrationView=calibration&&<CalibrationWorkspace base={calibration.base} recalibrating={calibration.mode==='rescale'} roofs={hasSelection?roofs:[]} onCancel={cancelCalibration} onConfirm={confirmCalibration}/>;
-  if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} pendingDrawing={baseImage&&!baseImage.metersPerPixel?baseImage.name:undefined} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onCreate={(mode,file)=>{if(!locationResolved(sunSettings)){setFileMessage(tx('请先填写可识别地点或完整经纬度。'));return;}setFileMessage('');if(mode==='drawing'){if(!file&&baseImage&&!baseImage.metersPerPixel){setCalibration({mode:'rescale',base:baseImage});}else void loadImage(file);}else{const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}}/>;
+  if(entry!=='workspace')return calibrationView??<ProjectStart sunSettings={sunSettings} onSunSettings={setSunSettings} name={projectName} address={projectAddress} onName={setProjectName} onAddress={changeAddress} phone={phone} creating={entry==='new'} busy={importing} message={fileMessage} recent={recent} restoring={restoring} onOpenRecent={id=>void openRecent(id)} onRemoveRecent={id=>void deleteRecent(id)} onNew={createBlankProject} onBack={()=>setEntry('welcome')} onOpen={openFile} onCreate={()=>{if(!locationResolved(sunSettings)){setFileMessage(tx('请先填写可识别地点或完整经纬度。'));return;}setFileMessage('');setOverlayOpen(true);const blank=blankDrawing();setBaseImage(blank);drawingView.current=blankDrawingInitialView(blank);setImageOpen(false);setHistoryEpoch(n=>n+1);setEntry('workspace');}}/>;
   return (<>
       {manualConfirm&&<ManualLayoutConfirm names={manualConfirm.names} onClose={()=>setManualConfirm(undefined)}
         onConfirm={()=>{setManualConfirm(undefined);manualConfirm.run();}}/>}
@@ -1106,7 +1090,11 @@ function App() {
            attach={base=>{
              setBaseImage(base);setUnderlayHidden(false);setMode('top');
              drawingView.current=undefined;setRestoredDrawingView(undefined);
-             if(!hasSelection)setReset(n=>n+1);
+             setOverlayOpen(false);setPanel('roof');setCollapsed(false);
+             if(!hasSelection){
+               setRoofs(rs=>rs.map(r=>({...r,northAngle:base.northAngle})));
+               setReset(n=>n+1);
+             }
            }} onChange={setImageOverlays} onSelect={setSelectedOverlay} onClose={()=>setOverlayOpen(false)}/>}
           <div className="sidebar-panel-stack" hidden={overlayOpen||!!manualRoof}>
 
@@ -1142,7 +1130,7 @@ function App() {
 
           {!inlineDrawing&&panel==='roof'&&(!hasSelection||!activeSelected)&&<div className="region-empty-state">{hasSelection?<><Icon name="pointer"/><span>{tx('在画布中选择区域')}</span></>:<>
             <button className="first-region" onClick={()=>setCreating(true)} disabled={running||importing}><Icon name="region-add"/>{tx('新建第一个区域')}</button>
-            <span>{tx('选择屋面、车棚或光伏棚后开始绘制')}</span>
+            <span>{tx('选择区域类型后，在画布上绘制轮廓')}</span>
           </>}</div>}
           {!hasSelection&&panel==='layout'&&<button className="empty-add-region" onClick={()=>{setPanel('roof');setCreating(true);}}><Icon name="plus"/><span>{tx('新增区域后布置')}</span></button>}
 
@@ -1196,7 +1184,7 @@ function App() {
                <button type="button" className="icon-button" title={tx('删除限定范围 {0}',index+1)} aria-label={tx('删除限定范围 {0}',index+1)} onClick={()=>deleteLimitedArea(index)}><Icon name="trash"/></button>
               </div>)}
             </div>}
-            extraSettings={canHostCanopies(active)&&<RoofCanopyPanel roof={active} modules={moduleCatalog} selected={activeCanopyId}
+            extraSettings={canHostCanopies(active)&&<RoofCanopyPanel roofs={roofs} roof={active} modules={moduleCatalog} selected={activeCanopyId}
              disabled={running||stress||layoutAreaOpen} onSelect={id=>setSelectedCanopy(id?{roofId:active.id,id}:undefined)}
              onDraw={id=>openCanopyDrawing(active,id)} onChange={updateCanopyZone} onDelete={deleteCanopyZone}/>}
             onEdge={edgeOverride=>setRoofs(rs=>rs.map(r=>r.id===active.id?{...r,edgeOverride}:r))}

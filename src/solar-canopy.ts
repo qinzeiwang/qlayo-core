@@ -98,7 +98,8 @@ export function solarCanopyLayout(roof:Footprint,obstacles:Obstacle[],options:{c
  if(profile.slope>1+1e-7||profile.high>MAX_CANOPY_HIGH_HEIGHT+1e-7)throw Error(tx('高度差过大，光伏棚的最大倾角为 45°'));
  const walls=options.parapetWalls??[];
  const frame=canopyFrameSpec(profile.high),beamDrop=canopyBeamInset(frame)+frame.beamDepth;
- const wallFootprints=walls
+ const solids=obstacles.filter(o=>o.kind!=='keepout').map(o=>({...o,baseHeight:o.baseHeight??baseHeight}));
+ const wallFootprints=[...walls,...solids]
   .filter(wall=>(wall.baseHeight??0)+wall.height>=baseHeight+profile.low-beamDrop-1e-7)
   .map(wall=>({wall,top:(wall.baseHeight??0)+wall.height,outline:corners(wall).map(profile.toAxes)}));
  const northSlope=Math.min(profile.northSlope,1),southSlope=Math.min(profile.southSlope,1);
@@ -121,7 +122,8 @@ export function solarCanopyLayout(roof:Footprint,obstacles:Obstacle[],options:{c
     lanes:lanes.map(lane=>({...lane,start:lane.start-anchor[lane.axis],end:lane.end-anchor[lane.axis]})),
     ...(options.baseHeight===undefined?{}:{baseHeight}),
     ...(options.bearingOutline?{bearingOutline:localOutline(options.bearingOutline)}:{}),
-    ...(roof.outline?{supportOutline:localOutline(roof.outline),supportExclusions:[...obstacles,...walls]
+    ...(roof.outline?{supportOutline:localOutline(roof.outline)}:{}),
+    ...(options.baseHeight===undefined&&obstacles.length?{supportExclusions:obstacles
      .filter(o=>overlaps(o,{...roof,x:0,z:0,yaw:0})).map(o=>localOutline(corners(o)))}:{}),
    };
   }
@@ -183,7 +185,7 @@ export function solarCanopyLayout(roof:Footprint,obstacles:Obstacle[],options:{c
      ].reduce(clipConvexHalfPlane,outline);
      return crossing.some(p=>baseHeight+profile.heightAt(p.z)-beamDrop<=top+1e-7);
     });
-    if(!panel.every(p=>Math.abs(p.x)<=xLimit&&Math.abs(p.z)<=zLimit)||roof.outline&&!polygonContains(roof.outline,panel,edge)||obstacles.some(o=>overlaps(candidate,o))||hitsParapet
+    if(!panel.every(p=>Math.abs(p.x)<=xLimit&&Math.abs(p.z)<=zLimit)||roof.outline&&!polygonContains(roof.outline,panel,edge)||hitsParapet
      ||neighborBlocked?.(buildArray(x,z,band.slope,1,1))){finishRun();continue;}
     if(count>=limit){capped=true;break;}
     if(!runColumns)start=col;

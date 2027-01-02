@@ -5,7 +5,7 @@ import {polygonContains,polygonRect,polygonsOverlap,signedArea} from './polygon'
 import {clipConvexHalfPlane} from './gable-geometry';
 import {footprintParts} from './footprint-parts';
 import {cross,type Footprint} from './polygon';
-import type {RoofDesign} from './roof-project';
+import {roofRect,toWorld,type RoofDesign} from './roof-project';
 import {defaultSolarCanopy,validSolarCanopy,type SolarCanopy} from './solar-canopy';
 
 export type RoofCanopy={id:string;outline:Point[];yaw:number;settings:SolarCanopy;edge:number;module?:ModuleSpec};
@@ -20,6 +20,11 @@ export const roofCanopyRect=(zone:RoofCanopy)=>polygonRect(zone.outline,zone.yaw
 
 export function newRoofCanopy(id:string,outline:Point[],yaw:number):RoofCanopy{
  return {id,outline,yaw,settings:structuredClone(defaultSolarCanopy),edge:.5};
+}
+
+export function crossedRoofs(host:RoofDesign,zone:RoofCanopy,roofs:readonly RoofDesign[]){
+ const outline=zone.outline.map(p=>toWorld(p,host));
+ return roofs.filter(r=>r.id!==host.id&&!r.carport&&polygonsOverlap(outline,corners(roofRect(r))));
 }
 
 export function roofCanopyProblem(roof:RoofDesign,zone:RoofCanopy):string{

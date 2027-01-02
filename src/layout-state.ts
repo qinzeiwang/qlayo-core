@@ -1,3 +1,4 @@
+import {crossedRoofs} from './roof-canopy';
 import type {RoofDesign} from './roof-project';
 import {carportSpan} from './carport';
 import {adjacentObstacleCasters} from './neighbor-shadows';
@@ -47,6 +48,11 @@ function neighborSignature(r:RoofDesign,roofs?:readonly RoofDesign[]){
 export function layoutSignatureFor(r:RoofDesign,edges:Edges,roofs?:readonly RoofDesign[]){
  const {edge,ridgeEdge}=roofLayoutEdges(r,edges);
  const neighbors=neighborSignature(r,roofs);
+ const supports=r.canopyZones?.flatMap(zone=>crossedRoofs(r,zone,roofs??[]).map(s=>
+  [s.x-r.x,s.z-r.z,s.yaw,s.roof,s.flatHeight,s.pitch,s.wallHeight,s.obstacles]));
+ const canopies=roofs?.flatMap(s=>s.id===r.id||!s.canopyZones?.length&&!s.carport?.canopy?[]:
+  [[s.x-r.x,s.z-r.z,s.yaw,s.flatHeight,s.canopyZones,s.carport?.canopy,s.moduleSpec,s.obstacles,s.wallHeight,
+    s.arrays.filter(a=>a.mounting==="canopy").map(a=>[a.x,a.z,a.azimuth,a.rows,a.columns,a.surface])]]);
  return JSON.stringify({
   roof:r.roof,obstacles:r.obstacles,wallHeight:r.wallHeight,layoutOptions:r.layoutOptions,moduleSpec:r.moduleSpec,yaw:r.yaw,
   ...(r.obstacles.some(o=>o.topLayout)?{annexParapetRevision:1}:{}),
@@ -56,7 +62,8 @@ export function layoutSignatureFor(r:RoofDesign,edges:Edges,roofs?:readonly Roof
   ...(r.carport?.canopy?{canopyPlanRevision:2}:{}),
   ...(r.carport?.double&&!r.carport.canopy?{carportGutterRevision:1}:{}),
   ...(r.carport&&!r.carport.canopy?{carportFootprintRevision:2}:{}),
-  ...(r.canopyZones?.length?{canopyZones:r.canopyZones,...(r.wallHeight>0?{roofCanopyParapetRevision:1}:{})}:{}),
+  ...(canopies?.length?{canopies}:{}),
+  ...(r.canopyZones?.length?{canopyRevision:2,supports,hostHeight:r.flatHeight,canopyZones:r.canopyZones,...(r.wallHeight>0?{roofCanopyParapetRevision:1}:{})}:{}),
   ...(r.pitch?.kind==='gable'&&r.obstacles.some(o=>o.kind==='keepout')?{gableAlignmentRevision:2}:{}),
   pitch:r.pitch,carport:r.carport&&{...r.carport,frame:undefined},globalEdge:edge,
   ...(r.pitch&&ridgeEdge!==edge?{ridgeEdge}:{}),

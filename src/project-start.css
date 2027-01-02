@@ -38,6 +38,7 @@ html:has(.project-start.is-creating){scrollbar-gutter:stable both-edges;backgrou
 .start-coordinate-actions .icon-button{display:grid;place-items:center;width:30px;height:30px;padding:0}
 .start-project-fields .settings-secondary{margin-top:6px;font-size:12px}
 .start-project-fields .settings-secondary summary{width:fit-content;padding:2px 0}
+.start-create-actions>.start-entry-button{grid-column:1/-1;justify-content:center}
 .start-create-actions{border-top:1px solid var(--pv-border);padding-top:16px}
 .is-creating :is(button,input,summary):focus-visible{outline:2px solid var(--pv-accent);outline-offset:2px}
 .project-start .start-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

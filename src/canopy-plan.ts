@@ -18,6 +18,8 @@ export type CanopyPlan={
  /** Bearing polygon for pads and columns when the canopy overhangs. */
  bearingOutline?:Point[];
  supportExclusions?:Point[][];
+ /** Pad centres in frame coordinates, elevations relative to the host roof. */
+ footings?:(Point&{level:number})[];
 };
 
 export function canopyFrameSpec(high:number){
@@ -48,6 +50,7 @@ export function validCanopyPlan(value:CanopyPlan){
   &&(value.bearingOutline===undefined||validBearingRing(value.bearingOutline))
   &&(value.supportExclusions===undefined||Array.isArray(value.supportExclusions)&&value.supportExclusions.length<=100
    &&value.supportExclusions.every(points=>Array.isArray(points)&&points.length>=3&&points.length<=64&&points.every(p=>p&&coordinate(p.x)&&coordinate(p.z))))
+  &&(value.footings===undefined||Array.isArray(value.footings)&&value.footings.every(p=>p&&coordinate(p.x)&&coordinate(p.z)&&Number.isFinite(p.level)&&Math.abs(p.level)<=500))
   &&Array.isArray(value.lanes)&&value.lanes.length<=21&&value.lanes.every(lane=>lane&&['x','z'].includes(lane.axis)
    &&coordinate(lane.start)&&coordinate(lane.end)&&lane.end-lane.start>=.3-1e-7&&lane.end-lane.start<=2+1e-7);
 }

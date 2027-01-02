@@ -1,3 +1,4 @@
+import {roofCanopyShadows} from './roof-canopy';
 import {flatRoofFootprint} from './flat-roof-shell';
 import {ShapeUtils,Vector2} from 'three';
 import {corners,footprint,PITCHED_PANEL_OFFSET,type Point} from './domain';
@@ -57,10 +58,18 @@ export function neighborShadowCasters(receiver:RoofDesign,roofs:readonly RoofDes
  const datum=roofShadowDatum(receiver);
  const minimumY=receiver.carport?ground:receiver.pitch?receiver.pitch.eave-3.5:datum;
  const canopy=receiver.carport&&!receiver.carport.canopy?carportSpan(receiver.carport,receiver.moduleSpec).totalWidth:0;
- const radius=Math.hypot(Math.max(receiver.roof.width,canopy),Math.max(receiver.roof.depth,canopy))/2;
+ const radius=Math.max(Math.hypot(Math.max(receiver.roof.width,canopy),Math.max(receiver.roof.depth,canopy))/2,
+  ...receiver.canopyZones?.flatMap(zone=>zone.outline.map(p=>Math.hypot(p.x,p.z)))??[]);
  return roofs.flatMap(source=>{
-  if(source.id===receiver.id||source.carport)return [];
-  const objects=adjacentObstacleCasters(source,receiver,minimumY,maximumReach,radius);
+  if(source.id===receiver.id||source.carport&&!source.carport.canopy)return [];
+  const objects:ShadowCaster[]=source.carport?[]:adjacentObstacleCasters(source,receiver,minimumY,maximumReach,radius);
+  // A low building can carry a tall projecting canopy. Test the panels before culling the building.
+  const panels=source.carport?.canopy?source.arrays.map(a=>({...a,canopyZoneId:'standalone'})):source.arrays;
+  for(const strip of roofCanopyShadows(panels)){
+   const vertices=strip.vertices.map(p=>({...toLocal(toWorld(p,source),receiver),y:p.y+roofShadowDatum(source)-datum}));
+   objects.push({...strip,id:source.id+'/'+strip.id,canopyZoneId:source.id+'/'+strip.canopyZoneId,vertices});
+  }
+  if(source.carport)return objects;
   const pitch=source.pitch;
   const top=pitch?maxRoofHeight(source.roof,pitch)+.025+(pitch.kind==='gable'?source.wallHeight:0):roofShadowDatum(source)+source.wallHeight;
   // A full-height shadow ray cannot reach a receiver outside this conservative bound.

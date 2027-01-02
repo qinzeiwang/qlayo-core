@@ -847,6 +847,9 @@ label.setting-switch input[role=switch]:checked{background:#2364df!important}
 .roof-canopy-row-heading{display:flex;align-items:center;margin:2px -6px 0;padding-inline:0;border-radius:6px}
 .roof-canopy-row-heading[data-open=true]{background:var(--pv-surface-slot);color:var(--pv-text)}
 .roof-canopy-select.layout-limit-action{flex:1;width:auto;min-width:0;margin:0;padding:0 6px}
+.region-empty-state{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 0;color:var(--pv-text-secondary);font-size:12px}
+.region-empty-state .first-region{display:flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;color:var(--pv-text)}
+.roof-canopy-properties>small[role=status]{display:block;font-size:12px;line-height:1.5;padding:6px 0;color:var(--pv-text-secondary)}
 .roof-canopy-properties{padding:4px 0 8px;border-bottom:1px solid var(--pv-border)}
 .roof-canopy-actions{display:flex;gap:2px;margin-inline-start:4px}
 

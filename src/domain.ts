@@ -238,6 +238,13 @@ export function detect(
       });
     if(a.hostObstacleId){const host=objects.find(o=>o.id===a.hostObstacleId);if(!host?.topLayout?.enabled||!polygonContains(corners(host),corners(rects[i])))issues.push({kind:'boundary',ids:[a.id],text:tx('{0} 超出附属建筑顶部或顶部布置已关闭',a.name)});}
     objects.forEach((o) => {
+      if(a.mounting==="canopy"&&a.surface){
+        if(o.kind==='keepout')return;
+        const {yaw,depth}=rects[i],{height,sz}=a.surface;
+        const drop=Math.max(...corners(o).map(p=>-sz*((p.x-a.x)*Math.sin(yaw)+(p.z-a.z)*Math.cos(yaw))));
+        const datum=a.canopyZoneId?0:-3.5;
+        if(height+PITCHED_PANEL_OFFSET-Math.min(drop,Math.abs(sz)*depth/2)>(o.baseHeight??datum)+o.height)return;
+      }
       if (a.hostObstacleId!==o.id && overlaps(rects[i], o))
         issues.push({
           kind: "obstacle",

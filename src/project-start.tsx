@@ -11,12 +11,11 @@ import {aiDesignOn} from './workbench-addons';
 import './project-start.css';
 import {tx} from './i18n';
 
-export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,address,onName,onAddress,phone,creating,message,busy,recent,restoring,onOpenRecent,onRemoveRecent,onNew,onBack,onOpen,onCreate}:{sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;pendingDrawing?:string;name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;phone?:boolean;creating:boolean;message:string;busy:boolean;recent:RecentProject[];restoring:boolean;onOpenRecent:(id:string)=>void;onRemoveRecent:(id:string)=>void;onNew:()=>void;onBack:()=>void;onOpen:(file?:File)=>Promise<void>;onCreate:(mode:'blank'|'drawing',file?:File)=>void}){
+export function ProjectStart({sunSettings,onSunSettings,name,address,onName,onAddress,phone,creating,message,busy,recent,restoring,onOpenRecent,onRemoveRecent,onNew,onBack,onOpen,onCreate}:{sunSettings:SunSettings;onSunSettings:(v:SunSettings)=>void;name:string;address:string;onName:(v:string)=>void;onAddress:(v:string)=>void;phone?:boolean;creating:boolean;message:string;busy:boolean;recent:RecentProject[];restoring:boolean;onOpenRecent:(id:string)=>void;onRemoveRecent:(id:string)=>void;onNew:()=>void;onBack:()=>void;onOpen:(file?:File)=>Promise<void>;onCreate:()=>void}){
  const [expanded,setExpanded]=useState(false);
  const [coordinateDraft,setCoordinateDraft]=useState(false);
  const input=useRef<HTMLInputElement>(null);
  const [opening,setOpening]=useState(false);
- const drawingInput=useRef<HTMLInputElement>(null);
  const [removing,setRemoving]=useState<string>();
  const account=useAccount();
  const canCreate=!busy&&!coordinateDraft&&locationResolved(sunSettings);
@@ -36,10 +35,8 @@ export function ProjectStart({sunSettings,onSunSettings,pendingDrawing,name,addr
      <SunLocation address={address} onDraftChange={setCoordinateDraft} value={sunSettings} onChange={onSunSettings}/>
     </div>
     <div className="start-actions start-create-actions">
-     <button type="button" className="start-entry-button" title={pendingDrawing??tx('支持图片/PDF')} disabled={!canCreate} onClick={()=>pendingDrawing?onCreate('drawing'):drawingInput.current?.click()}><Icon name="underlay-plan"/>{busy?tx('正在导入…'):pendingDrawing?tx('继续标定'):tx('导入底图')}</button>
-     <button type="button" className="start-entry-button" disabled={!canCreate} onClick={()=>onCreate('blank')}><Icon name="no-image"/>{tx('无底图')}</button>
+     <button type="button" className="start-entry-button start-new" disabled={!canCreate} onClick={onCreate}>{tx('创建项目')}</button>
     </div>
-    <input ref={drawingInput} hidden type="file" accept="application/pdf,.pdf,image/png,image/jpeg,image/webp" onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f&&canCreate)onCreate('drawing',f);}}/>
    </>:<div className="start-options start-actions start-options-home">
     {phone?<p className="start-phone-note" role="note">{tx('手机上可以打开和查看项目；新建和编辑请使用电脑或平板。')}</p>:<button type="button" className="start-entry-button start-new" onClick={onNew}><Icon name="plus"/>{tx('新建项目')}</button>}
     <button type="button" className="start-entry-button" disabled={opening} onClick={()=>input.current?.click()}><Icon name="folder"/>{opening?tx('正在打开…'):tx('打开项目')}</button>

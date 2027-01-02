@@ -2,7 +2,7 @@ import {BufferGeometry,Float32BufferAttribute,Matrix4,Quaternion,ShapeUtils,Vect
 import {canopyBeamInset,canopyFrameSpec,type CanopyLane,type CanopyPlan} from './canopy-plan';
 import {defaultModule,geometry,PITCHED_PANEL_OFFSET,type Point,type PVArray} from './domain';
 import {clipConvexHalfPlane,clipLineToPolygon} from './gable-geometry';
-import {cross,polygonContains,polygonsOverlap,signedArea} from './polygon';
+import {cross,insidePolygon,polygonContains,polygonsOverlap,signedArea} from './polygon';
 import {convexHull,insideConvex} from './shadow-zones';
 import {CANOPY_GROUND} from './solar-canopy';
 
@@ -157,22 +157,64 @@ function insetFootprint(footprint:Point[],halfX:number,halfZ:number){
  return inset;
 }
 
-function structures(arrays:PVArray[]){
+export type Bearing={outline:Point[];height:(p:Point)=>number;blocked?:boolean};
+export function resolveCanopyFeet(arrays:PVArray[],bearings:Bearing[]){
+ for(const {anchor,points} of structures(arrays,bearings)){
+  if(anchor.canopyPlan)anchor.canopyPlan.footings=points;
+ }
+}
+
+function structures(arrays:PVArray[],bearings?:Bearing[]){
  return canopies(arrays).map(canopy=>{
   const {plan,footprint,coverage}=canopy;
   const spec=canopyFrameSpec(plan.high);
   const xs=stations(...extent(footprint,'x'),spec.pad/2+.06,spec.bay);
   const zs=stations(...extent(footprint,'z'),spec.pad/2+.06,spec.bay);
   const padCenters=insetFootprint(footprint,spec.pad/2,spec.pad/2);
-  const points=xs.flatMap(x=>zs.map(z=>({x,z})).filter(p=>{
-   if(!insideConvex(p,padCenters)||!coversBox(coverage,x,p.z,spec.pad/2,spec.pad/2))return false;
-   if(!plan.supportOutline&&!plan.bearingOutline)return true;
-   const half=spec.pad/2;
-   const pad=[{x:x-half,z:p.z-half},{x:x+half,z:p.z-half},{x:x+half,z:p.z+half},{x:x-half,z:p.z+half}];
-   return (!plan.supportOutline||polygonContains(plan.supportOutline,pad))
-    &&(!plan.bearingOutline||polygonContains(plan.bearingOutline,pad))
-    &&!plan.supportExclusions?.some(o=>polygonsOverlap(o,pad));
+  const {anchor,yaw}=canopy;
+  const faces=bearings?.map(b=>({...b,outline:b.outline.map(p=>toFrame(anchor,yaw,p))}));
+  const half=spec.pad/2;
+  const levelAt=(x:number,z:number)=>{
+   if(!insideConvex({x,z},padCenters)||!coversBox(coverage,x,z,half,half))return;
+   const pad=[{x:x-half,z:z-half},{x:x+half,z:z-half},{x:x+half,z:z+half},{x:x-half,z:z+half}];
+   if(plan.supportOutline&&!polygonContains(plan.supportOutline,pad))return;
+   if(!faces){
+    if(plan.bearingOutline&&!polygonContains(plan.bearingOutline,pad)||plan.supportExclusions?.some(o=>polygonsOverlap(o,pad)))return;
+    return 0;
+   }
+   const p={x:anchor.x+x*Math.cos(yaw)+z*Math.sin(yaw),z:anchor.z-x*Math.sin(yaw)+z*Math.cos(yaw)};
+   let level=-Infinity,blocked=-Infinity;
+   for(const face of faces){
+    if(!face.blocked&&polygonContains(face.outline,pad))level=Math.max(level,face.height(p));
+    else if(polygonsOverlap(face.outline,pad))blocked=Math.max(blocked,face.height(p));
+   }
+   if(level>=blocked&&Number.isFinite(level)&&level+(spec.type==='rack'?0:spec.padHeight)<postTop(plan,z,spec))return level;
+  };
+  // A narrow adjacent roof can lie entirely between two grid lines. Add a beam station there.
+  if(faces)for(const face of faces){
+   if(face.blocked)continue;
+   const candidates=(axis:'x'|'z',grid:number[])=>{
+    const [a,b]=extent(face.outline,axis),[lo,hi]=extent(footprint,axis);
+    const min=Math.max(lo,a)+half,max=Math.min(hi,b)-half;
+    if(max<min)return [];
+    return [...grid.filter(v=>v>=min&&v<=max),(min+max)/2];
+   };
+   const cx=candidates('x',xs),cz=candidates('z',zs);
+   cx.some(x=>cz.some(z=>{
+    if(!insidePolygon({x,z},face.outline)||levelAt(x,z)===undefined)return false;
+    if(!xs.includes(x))xs.push(x);
+    if(!zs.includes(z))zs.push(z);
+    return true;
+   }));
+  }
+  const points=plan.footings??xs.flatMap(x=>zs.flatMap(z=>{
+   const level=levelAt(x,z);
+   return level===undefined?[]:[{x,z,level}];
   }));
+  for(const p of points){
+   if(!xs.includes(p.x))xs.push(p.x);
+   if(!zs.includes(p.z))zs.push(p.z);
+  }
   return {...canopy,spec,xs,zs,points};
  });
 }
@@ -306,7 +348,7 @@ export function canopyFrame(arrays:PVArray[]){
   }
   for(const p of points){
    const top=postTop(plan,p.z,spec);
-   const ground=groundAt(plan);
+   const ground=groundAt(plan)+p.level;
    const padHeight=spec.type==='rack'?Math.min(spec.padHeight,(top-ground)/2):spec.padHeight;
    const base=ground+padHeight;
    if(top<=base)continue;
